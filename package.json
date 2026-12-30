@@ -1,7 +1,7 @@
 {
   "name": "castle-game",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,16 +11,13 @@
     "test": "vitest run",
     "e2e": "playwright test --trace off",
     "balance": "tsx tools/balance.ts",
-    "ladder": "tsx tools/ladder.ts",
     "icons": "tsx tools/icons.ts",
-    "openings": "tsx tools/openings.ts",
-    "duels": "tsx tools/duels.ts",
-    "screens": "tsx tools/screens.ts"
+    "screens": "tsx tools/screens.ts",
+    "climb": "tsx tools/climb.ts"
   },
   "dependencies": {
     "@fontsource/jacquard-12": "^6.0.0",
-    "@fontsource/jersey-10": "^6.0.0",
-    "@fontsource/pixelify-sans": "^6.0.0",
+    "@fontsource/jersey-20": "^6.0.0",
     "phaser": "^4.3.0"
   },
   "devDependencies": {
