@@ -220,3 +220,18 @@ Live real-time multiplayer, accounts and servers, global leaderboards, castle ra
 # Start now
 
 Inspect the repository, save this brief, and write a short plan. Then begin M0 and continue into M1 without waiting for approval. If GitHub Pages needs a setting that only I can change, tell me the exact taps once, and keep building in the meantime.
+
+---
+
+# Later direction from the owner (wins over anything above that conflicts)
+
+**2026-12-30, word for word:** "Urgent re-direction- I want to alter the game structure so that it's based on uniqueness and customization of a player's individual personal wizard, and that's what they take to duel. The main artifacts to chase after should be unique individual player wands (should be a big deal and differentiator), and rare and unique pets."
+
+**The owner's answers to the follow-up questions**
+- Duel format: my wizard + 1 pet, against one rival and their pet.
+- Wands: hunt many, bond with one. Each wand is generated one of a kind, with its own look, name and magic. The bonded wand grows and changes from how you duel.
+- Rarity: a little stronger. Unusual magic plus a small edge.
+- My wizard: looks + a magical nature. Both can be changed later.
+- Pets: hand-designed species, but each animal has its own markings, temperament and sometimes a rare mutation.
+- The drawn characters: rivals who become residents once beaten.
+- Wand finds: about one a day, each with its own ceremony. Truly rare ones take a week or two, with protection against bad luck.

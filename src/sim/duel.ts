@@ -1,206 +1,224 @@
-import { pick, rng, shuffle } from './rng';
-import type { Cause, Content, Effect, Ev, Passive, Result, Side, Spell, Status, Target, Team, UnitId, Who } from './types';
+import { pick, rng } from './rng';
+import type { Bend, Cause, Effect, Ev, Line, Loadout, Result, Side, Spell, Status, Target, Trigger, UnitId, Who } from './types';
 import { STATUSES } from './types';
 
 export const RULES = {
-  /** Frost needed to freeze. Each thaw raises it for that wizard, so nobody is locked out for good. */
+  /** Frost needed to freeze. Each freeze raises it for that wizard, so nobody is locked out for good. */
   freezeAt: 5,
   freezeStep: 2,
-  /** Any one trait, artifact or pet can answer this many times in a turn. This bounds every chain. */
+  /** Any one line of magic can answer this many times in a turn. This bounds every chain. */
   echoes: 3,
   /** After this many turns the Dark leans in and everyone loses more health each turn. Every fight ends. */
-  darkAt: 26,
+  darkAt: 36,
   /** Ticks between turns = this / speed. */
   pace: 2520,
+  /** Health left by the bend `stay`. */
+  stay: 20,
 } as const;
 
 interface Unit {
-  id: UnitId; side: Side; wizard: string; spell: Spell;
+  id: UnitId; side: Side; pet: boolean;
   hp: number; max: number; speed: number; next: number;
   st: Record<Status, number>;
-  freezeAt: number; frozen: boolean;
+  freezeAt: number; frozen: boolean; burnTurns: number;
 }
-interface Watcher { passive: Passive; by: Cause; side: Side; unit: Unit | null; seen: number; used: number; fired: number }
-interface Happening { on: Passive['when']['on']; unit: Unit | null; status?: Status }
+interface Watcher { line: Line; by: Cause; side: Side; petOwned: boolean; seen: number; used: number }
 
-export function duel(content: Content, teams: readonly [Team, Team], seed: number): Result {
+export function duel(sides: readonly [Loadout, Loadout], seed: number): Result {
   const r = rng(seed);
   const log: Ev[] = [];
   const units: Unit[] = [];
   const watchers: Watcher[] = [];
+  const bends: [Set<Bend>, Set<Bend>] = [new Set(), new Set()];
+  /** How many spells each wizard has cast from the book. */
+  const casts: [number, number] = [0, 0];
 
   for (const side of [0, 1] as const) {
-    const team = teams[side];
-    team.members.forEach((m, i) => {
-      const w = content.wizards[m.wizard]!;
-      const u: Unit = {
-        id: side * 3 + i, side, wizard: w.id, spell: content.spells[m.spell]!, hp: w.hp, max: w.hp, speed: w.speed,
-        next: Math.round(RULES.pace / w.speed), st: { burn: 0, frost: 0, hex: 0, ward: 0, power: 0, thorns: 0 },
-        freezeAt: RULES.freezeAt, frozen: false,
-      };
-      units.push(u);
-      watchers.push({ passive: w.trait, by: { kind: 'trait', id: w.id, unit: u.id }, side, unit: u, seen: 0, used: 0, fired: 0 });
-      const a = content.artifacts[m.artifact]!;
-      watchers.push({ passive: a.passive, by: { kind: 'artifact', id: a.id, unit: u.id }, side, unit: u, seen: 0, used: 0, fired: 0 });
-    });
-    const p = content.pets[team.pet]!;
-    watchers.push({ passive: p.passive, by: { kind: 'pet', id: p.id, side }, side, unit: null, seen: 0, used: 0, fired: 0 });
+    const { nature, wand, pet } = sides[side];
+    for (const isPet of [false, true]) {
+      const s = isPet ? pet : wand;
+      units.push({
+        id: (side * 2 + Number(isPet)) as UnitId, side, pet: isPet, hp: s.hp, max: s.hp, speed: s.speed, next: Math.round(RULES.pace / s.speed),
+        st: { burn: 0, frost: 0, hex: 0, ward: 0, power: 0, thorns: 0 }, freezeAt: RULES.freezeAt, frozen: false, burnTurns: 0,
+      });
+    }
+    const add = (line: Line, by: Cause, petOwned = false) => {
+      if (line.bend) bends[side].add(line.bend);
+      if (line.passive) watchers.push({ line, by, side, petOwned, seen: 0, used: 0 });
+    };
+    add(nature.line, { kind: 'nature', side, line: 0 });
+    wand.lines.forEach((l, i) => add(l, { kind: 'wand', side, line: i }));
+    pet.lines.forEach((l, i) => add(l, { kind: 'pet', side, line: i }, true));
   }
 
-  // Ties (equal speed, simultaneous triggers) are settled by a shuffled order, so neither side has an edge.
-  const order = shuffle(r, units.map((u) => u.id));
-  const rank = (u: Unit) => order.indexOf(u.id);
-  const firstSide = units[order[0]!]!.side;
-  watchers.sort((a, b) => Number(a.side !== firstSide) - Number(b.side !== firstSide));
+  // A coin toss settles ties (equal speed, simultaneous triggers), so neither side has an edge.
+  const first = pick(r, 2) as Side;
+  const order = (first === 0 ? [0, 2, 1, 3] : [2, 0, 3, 1]).map((i) => units[i]!);
+  watchers.sort((a, b) => Number(a.side !== first) - Number(b.side !== first));
 
-  let queue: { w: Watcher; subject: Unit | null }[] = [];
+  let queue: { w: Watcher; subject: Unit | null; spell: Spell | null }[] = [];
   let given: Unit[] = [];
   let inGivenTurn = false;
   let combo = 0;
   let turns = 0;
   let winner: Side | null = null;
 
-  const alive = (side: Side) => units.filter((u) => u.side === side && u.hp > 0);
   const other = (s: Side): Side => (s === 0 ? 1 : 0);
-  /** Lowest score wins; ties go to the shuffled order. */
-  const best = (us: Unit[], score: (u: Unit) => number): Unit[] =>
-    us.length ? [us.reduce((a, b) => (score(b) - score(a) || rank(b) - rank(a)) < 0 ? b : a)] : [];
+  const wizard = (s: Side) => units[s * 2]!;
+  const petOf = (s: Side) => units[s * 2 + 1]!;
+  const has = (s: Side, b: Bend) => bends[s].has(b);
 
-  function targets(to: Target, side: Side, self: Unit | null, subject: Unit | null): Unit[] {
-    const foes = alive(other(side));
-    const allies = alive(side);
-    switch (to) {
-      case 'self': return self && self.hp > 0 ? [self] : [];
-      case 'subject': return subject ? [subject] : [];
-      case 'allies': return allies;
-      case 'otherAllies': return allies.filter((u) => u !== self);
-      case 'weakestAlly': return best(allies, (u) => u.hp);
-      case 'quickestOtherAlly': return best(allies.filter((u) => u !== self), (u) => -u.speed);
-      case 'foes': return foes;
-      case 'weakestFoe': return best(foes, (u) => u.hp);
-      case 'healthiestFoe': return best(foes, (u) => -u.hp);
-      case 'quickestFoe': return best(foes, (u) => u.next);
-      case 'mostBurnedFoe': return best(foes, (u) => -u.st.burn * 1000 + u.hp);
-      case 'mostHexedFoe': return best(foes, (u) => -u.st.hex * 1000 + u.hp);
-      case 'randomFoe': return foes.length ? [foes[pick(r, foes.length)]!] : [];
-      case 'otherFoe': {
-        const rest = foes.filter((u) => u !== subject);
-        return rest.length ? [rest[pick(r, rest.length)]!] : [];
+  function targets(to: Target, side: Side, subject: Unit | null): Unit[] {
+    const foe = other(side);
+    const list = ((): Unit[] => {
+      switch (to) {
+        case 'me': return [wizard(side)];
+        case 'pet': return [petOf(side)];
+        case 'us': return [wizard(side), petOf(side)];
+        case 'foe': return [wizard(foe)];
+        case 'foePet': return [petOf(foe)];
+        case 'foes': return [wizard(foe), petOf(foe)];
+        case 'randomFoe': { const up = [wizard(foe), petOf(foe)].filter((u) => u.hp > 0); return up.length ? [up[pick(r, up.length)]!] : []; }
+        case 'subject': return subject ? [subject] : [];
       }
+    })();
+    return list.filter((u) => u.hp > 0);
+  }
+
+  function matches(who: Who, side: Side, u: Unit): boolean {
+    const mine = u.side === side;
+    switch (who) {
+      case 'anyone': return true;
+      case 'me': return mine && !u.pet;
+      case 'pet': return mine && u.pet;
+      case 'us': return mine;
+      case 'foe': return !mine && !u.pet;
+      case 'foePet': return !mine && u.pet;
+      case 'foes': return !mine;
     }
   }
 
-  const matches = (who: Who, w: Watcher, u: Unit): boolean =>
-    who === 'anyone' ||
-    (who === 'foe' ? u.side !== w.side
-      : u.side === w.side && (who === 'ally' || (who === 'self' ? u === w.unit : u !== w.unit)));
-
-  function happen(h: Happening): void {
+  function happen(on: Trigger['on'], unit: Unit | null, extra: { status?: Status; burn?: boolean; spell?: Spell } = {}): void {
     for (const w of watchers) {
-      const when = w.passive.when;
-      if (when.on !== h.on) continue;
-      if (w.unit && w.unit.hp <= 0) continue;
+      const { when, every } = w.line.passive!;
+      if (when.on !== on) continue;
+      if (w.petOwned && petOf(w.side).hp <= 0) continue;
       if (when.on !== 'start') {
-        if (!h.unit || !matches(when.who, w, h.unit)) continue;
-        if (when.on === 'gain' && !(Array.isArray(when.status) ? when.status.includes(h.status!) : when.status === h.status)) continue;
+        if (!unit || !matches(when.who, w.side, unit)) continue;
+        if (when.on === 'gain' && !(typeof when.status === 'string' ? when.status === extra.status : when.status.includes(extra.status!))) continue;
+        if (when.on === 'hurt' && when.by === 'burn' && !extra.burn) continue;
       }
-      if (w.passive.once && w.fired > 0) continue;
-      if (w.passive.every && ++w.seen % w.passive.every !== 0) continue;
+      if (every && ++w.seen % every !== 0) continue;
       if (w.used >= RULES.echoes) continue;
       w.used++;
-      w.fired++;
-      queue.push({ w, subject: h.unit });
+      queue.push({ w, subject: unit, spell: extra.spell ?? null });
     }
   }
 
-  function hurt(u: Unit, n: number, by: Cause, pierce: boolean): void {
+  function hurt(u: Unit, n: number, by: Cause): void {
     if (u.hp <= 0 || winner !== null || n <= 0) return;
+    const pierce = by.kind === 'burn' || by.kind === 'dark';
     const soaked = pierce ? 0 : Math.min(u.st.ward, n);
-    const hadWard = u.st.ward > 0;
     u.st.ward -= soaked;
     u.hp = Math.max(0, u.hp - (n - soaked));
     log.push({ k: 'hit', by, to: u.id, n: n - soaked, soaked, hp: u.hp, ward: u.st.ward });
-    if (n - soaked > 0 && u.hp > 0) happen({ on: 'hurt', unit: u });
-    if (hadWard && u.st.ward === 0 && u.hp > 0) happen({ on: 'wardBreak', unit: u });
-    if (u.hp === 0) fall(u, by);
-  }
-
-  function fall(u: Unit, by: Cause): void {
+    if (u.hp > 0) {
+      if (n > soaked) happen('hurt', u, { burn: by.kind === 'burn' });
+      return;
+    }
+    if (!u.pet && has(u.side, 'stay')) {
+      bends[u.side].delete('stay');
+      u.hp = Math.min(RULES.stay, u.max);
+      log.push({ k: 'stay', u: u.id, hp: u.hp });
+      return;
+    }
     for (const s of STATUSES) u.st[s] = 0;
     u.frozen = false;
     log.push({ k: 'fall', u: u.id, by });
-    happen({ on: 'fall', unit: u });
-    if (!alive(u.side).length) winner = other(u.side);
+    if (!u.pet) winner = other(u.side);
   }
 
   function give(u: Unit, status: Status, n: number, by: Cause): void {
-    if (u.hp <= 0) return;
     u.st[status] += n;
     log.push({ k: 'give', by, to: u.id, status, n, total: u.st[status] });
-    happen({ on: 'gain', unit: u, status });
-    if (status === 'frost' && !u.frozen && u.st.frost >= u.freezeAt) {
-      u.st.frost -= u.freezeAt;
+    happen('gain', u, { status });
+    const need = has(other(u.side), 'deepcold') ? RULES.freezeAt - 1 : u.freezeAt;
+    if (status === 'frost' && !u.frozen && u.st.frost >= need) {
+      u.st.frost -= need;
       u.freezeAt += RULES.freezeStep;
       u.frozen = true;
       log.push({ k: 'freeze', to: u.id, total: u.st.frost });
-      happen({ on: 'freeze', unit: u });
+      happen('freeze', u);
     }
   }
 
-  function apply(e: Effect, by: Cause, side: Side, self: Unit | null, subject: Unit | null): void {
-    if (e.do === 'hit') {
-      for (let i = 0; i < (e.times ?? 1) && winner === null; i++) {
-        for (const u of targets(e.to, side, self, subject)) {
-          if (winner !== null) return;
-          let n = e.n;
-          if (by.kind === 'spell' && self) n += self.st.power;
+  function apply(e: Effect, by: Cause, side: Side, subject: Unit | null, spell: Spell | null): void {
+    const me = wizard(side);
+    switch (e.do) {
+      case 'hit': {
+        const own = by.kind === 'spell';
+        const striker = own ? me : by.kind === 'act' ? petOf(side) : null;
+        for (let i = 0; i < (e.times ?? 1); i++) for (const u of targets(e.to, side, subject)) {
+          if (winner !== null || (striker && striker.hp <= 0)) return;
+          let n = e.n + (own ? me.st.power : 0) + u.st.hex;
           if (e.per) {
-            const from = e.per.on === 'self' ? self : u;
-            if (from) {
-              n += from.st[e.per.status] * e.per.n;
-              if (e.per.spend && from.st[e.per.status]) {
-                from.st[e.per.status] = 0;
-                log.push({ k: 'fade', to: from.id, status: e.per.status, total: 0 });
-              }
-            }
+            const from = e.per.on === 'me' ? me : u, had = from.st[e.per.status];
+            n += had * e.per.n;
+            if (e.per.spend && had) { from.st[e.per.status] = 0; log.push({ k: 'fade', to: from.id, status: e.per.status, total: 0 }); }
           }
-          n += u.st.hex;
           const thorns = u.st.thorns;
-          hurt(u, n, by, false);
-          // Thorns answer whoever cast the spell. Reactions are safe from them.
-          if (thorns && by.kind === 'spell' && self && self.hp > 0) hurt(self, thorns, { kind: 'thorns' }, false);
+          hurt(u, n, by);
+          // Thorns answer whoever struck. Reactions are safe from them.
+          if (thorns && striker && winner === null) hurt(striker, thorns, { kind: 'thorns' });
         }
-        if (by.kind === 'spell' && self && self.hp <= 0) return;
+        return;
       }
-      return;
-    }
-    for (const u of targets(e.to, side, self, subject)) {
-      if (winner !== null) return;
-      switch (e.do) {
-        case 'give': give(u, e.status, e.n, by); break;
-        case 'heal': {
-          const n = Math.min(e.n, u.max - u.hp);
-          if (n > 0 && u.hp > 0) { u.hp += n; log.push({ k: 'heal', by, to: u.id, n, hp: u.hp }); }
-          break;
+      case 'act': {
+        const u = e.to === 'me' ? me : petOf(side);
+        if (!inGivenTurn && u.hp > 0 && !given.includes(u)) for (let i = 0; i < (e.times ?? 1); i++) given.push(u);
+        return;
+      }
+      case 'repeat': if (spell) cast(side, spell, sides[side].spells.indexOf(spell), true); return;
+      case 'previous': {
+        const book = sides[side].spells, i = spell ? book.indexOf(spell) : 0;
+        const prev = (i + 2) % 3;
+        if (!book[prev]!.effects.some((x) => x.do === 'previous')) cast(side, book[prev]!, prev, true);
+        return;
+      }
+      default:
+        for (const u of targets(e.to, side, subject)) {
+          if (winner !== null) return;
+          if (e.do === 'give') give(u, e.status, e.n, by);
+          else if (e.do === 'heal') {
+            const n = Math.min(e.n, u.max - u.hp);
+            if (n > 0) { u.hp += n; log.push({ k: 'heal', by, to: u.id, n, hp: u.hp }); }
+          } else for (const s of ['burn', 'frost', 'hex'] as const) if (u.st[s]) { u.st[s] = 0; log.push({ k: 'fade', to: u.id, status: s, total: 0 }); }
         }
-        case 'cleanse':
-          for (const s of ['burn', 'frost', 'hex'] as const) if (u.st[s]) { u.st[s] = 0; log.push({ k: 'fade', to: u.id, status: s, total: 0 }); }
-          break;
-        case 'act': if (!inGivenTurn && u.hp > 0 && !given.includes(u)) given.push(u); break;
-        case 'rise':
-          if (u.hp <= 0) { u.hp = Math.min(e.n, u.max); log.push({ k: 'rise', u: u.id, hp: u.hp, by }); }
-          break;
-      }
     }
+  }
+
+  /** `again` marks a repeat. Repeats do not count as casting, so they cannot repeat themselves. */
+  function cast(side: Side, spell: Spell, slot: number, again: boolean): void {
+    const me = wizard(side);
+    if (winner !== null || me.hp <= 0) return;
+    log.push({ k: 'cast', u: me.id, spell: spell.id, slot, again });
+    const by: Cause = { kind: 'spell', id: spell.id, unit: me.id };
+    for (const e of spell.effects) if (winner === null && me.hp > 0) apply(e, by, side, null, spell);
+    // Power is spent by the spell that hits with it.
+    if (winner === null && spell.effects.some((e) => e.do === 'hit') && me.st.power > 0) {
+      me.st.power = has(side, 'heldpower') ? Math.floor(me.st.power / 2) : 0;
+      log.push({ k: 'fade', to: me.id, status: 'power', total: me.st.power });
+    }
+    if (!again) happen('cast', me, { spell });
   }
 
   function settle(): void {
     while (queue.length && winner === null) {
-      const { w, subject } = queue.shift()!;
-      if (w.unit && w.unit.hp <= 0) continue;
+      const { w, subject, spell } = queue.shift()!;
+      if (w.petOwned && petOf(w.side).hp <= 0) continue;
       combo++;
       log.push({ k: 'proc', by: w.by, combo });
-      for (const e of w.passive.effects) apply(e, w.by, w.side, w.unit, subject);
+      for (const e of w.line.passive!.effects) apply(e, w.by, w.side, subject, spell);
     }
     queue = [];
   }
@@ -215,27 +233,39 @@ export function duel(content: Content, teams: readonly [Team, Team], seed: numbe
     if (!isGiven && turns > RULES.darkAt) {
       const n = turns - RULES.darkAt;
       log.push({ k: 'dark', n });
-      for (const id of order) hurt(units[id]!, n, { kind: 'dark' }, true);
+      for (const x of order) hurt(x, n, { kind: 'dark' });
       settle();
       if (winner !== null || u.hp <= 0) return;
     }
     if (u.st.burn > 0) {
       const n = u.st.burn;
-      u.st.burn--;
-      log.push({ k: 'fade', to: u.id, status: 'burn', total: u.st.burn });
-      hurt(u, n, { kind: 'burn' }, true);
+      if (!has(other(u.side), 'slowburn') || ++u.burnTurns % 2 === 0) {
+        u.st.burn--;
+        log.push({ k: 'fade', to: u.id, status: 'burn', total: u.st.burn });
+      }
+      hurt(u, n, { kind: 'burn' });
       settle();
       if (winner !== null || u.hp <= 0) return;
+    }
+    if (u.st.hex > 0) {
+      u.st.hex--;
+      log.push({ k: 'fade', to: u.id, status: 'hex', total: u.st.hex });
     }
     if (u.frozen) {
       u.frozen = false;
       log.push({ k: 'skip', u: u.id });
       return;
     }
-    log.push({ k: 'cast', u: u.id, spell: u.spell.id });
-    const by: Cause = { kind: 'spell', id: u.spell.id, unit: u.id };
-    for (const e of u.spell.effects) if (winner === null && u.hp > 0) apply(e, by, u.side, u, null);
-    if (u.hp > 0) happen({ on: 'cast', unit: u });
+    if (u.pet) {
+      log.push({ k: 'act', u: u.id });
+      for (const e of sides[u.side].pet.act.effects) if (u.hp > 0) apply(e, { kind: 'act', unit: u.id }, u.side, null, null);
+      if (u.hp > 0) happen('cast', u);
+    } else {
+      const i = casts[u.side]++ % 3, slot = has(u.side, 'backwards') ? 2 - i : i;
+      const spell = sides[u.side].spells[slot]!;
+      cast(u.side, spell, slot, false);
+      if (i === 0 && has(u.side, 'doubled')) cast(u.side, spell, slot, true);
+    }
     settle();
   }
 
@@ -247,11 +277,12 @@ export function duel(content: Content, teams: readonly [Team, Team], seed: numbe
     given = [];
   }
 
-  happen({ on: 'start', unit: null });
+  happen('start', null);
+  for (const s of [first, other(first)]) if (has(s, 'backwards')) given.push(wizard(s));
   settle();
   takeGiven(0);
   while (winner === null) {
-    const u = best(units.filter((x) => x.hp > 0), (x) => x.next)[0]!;
+    const u = order.filter((x) => x.hp > 0).reduce((a, b) => (b.next < a.next ? b : a));
     const time = u.next;
     u.next += Math.round(RULES.pace / u.speed);
     turn(u, time, false);

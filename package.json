@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test --trace off",
-    "balance": "tsx tools/balance.ts"
+    "balance": "tsx tools/balance.ts",
+    "ladder": "tsx tools/ladder.ts"
   },
   "dependencies": {
     "@fontsource/jacquard-12": "^6.0.0",

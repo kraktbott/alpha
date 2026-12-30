@@ -3,78 +3,89 @@
 export const STATUSES = ['burn', 'frost', 'hex', 'ward', 'power', 'thorns'] as const;
 export type Status = (typeof STATUSES)[number];
 
-/** Who an effect lands on. `subject` is whoever the trigger happened to. */
-export type Target =
-  | 'self' | 'subject' | 'allies' | 'otherAllies' | 'weakestAlly' | 'quickestOtherAlly'
-  | 'foes' | 'weakestFoe' | 'healthiestFoe' | 'quickestFoe' | 'randomFoe' | 'otherFoe' | 'mostBurnedFoe' | 'mostHexedFoe';
+/** Always from the owner's point of view. `foe` is the rival wizard; `foes` is the wizard and their pet. */
+export type Target = 'me' | 'pet' | 'us' | 'foe' | 'foePet' | 'foes' | 'randomFoe' | 'subject';
+export type Who = 'me' | 'pet' | 'us' | 'foe' | 'foePet' | 'foes' | 'anyone';
 
 export type Effect =
-  /** A hit: raised by the caster's Power (spells only) and the target's Hex, soaked by Ward, answered by Thorns. */
-  | { do: 'hit'; n: number; to: Target; times?: number; /** extra damage per stack of a status */ per?: { status: Status; on: 'self' | 'target'; n: number; spend?: boolean } }
+  /** A hit: raised by Power (your own spells only) and the target's Hex, soaked by Ward, answered by Thorns. */
+  | { do: 'hit'; n: number; to: Target; times?: number; per?: { status: Status; on: 'me' | 'target'; n: number; spend?: boolean } }
   | { do: 'give'; status: Status; n: number; to: Target }
   | { do: 'heal'; n: number; to: Target }
   | { do: 'cleanse'; to: Target }
   /** Takes a turn right away. Does nothing during a turn that was itself given. */
-  | { do: 'act'; to: Target }
-  | { do: 'rise'; n: number; to: 'subject' };
-
-export type Who = 'self' | 'ally' | 'otherAlly' | 'foe' | 'anyone';
+  | { do: 'act'; to: 'me' | 'pet'; times?: number }
+  /** The spell just cast happens again. */
+  | { do: 'repeat' }
+  /** The spell before this one in the book happens again. */
+  | { do: 'previous' };
 
 export type Trigger =
   | { on: 'start' }
+  /** A wizard casts, or a pet acts. */
   | { on: 'cast'; who: Who }
-  | { on: 'hurt'; who: Who }
-  | { on: 'fall'; who: Who }
+  | { on: 'hurt'; who: Who; by?: 'burn' }
   | { on: 'freeze'; who: Who }
-  | { on: 'wardBreak'; who: Who }
   | { on: 'gain'; who: Who; status: Status | readonly Status[] };
 
-export interface Passive {
-  when: Trigger;
-  /** Fires on every Nth time. */
-  every?: number;
-  /** Fires once per fight. */
-  once?: boolean;
-  effects: readonly Effect[];
-}
+export interface Passive { when: Trigger; every?: number; effects: readonly Effect[] }
 
-export interface Piece {
-  id: string;
-  name: string;
-  /** Exact rules text. `{burn}` style words become status chips. */
-  text: string;
-  /** One strange detail. */
-  flavor: string;
-}
-export interface Wizard extends Piece { title: string; hp: number; speed: number; traitName: string; trait: Passive }
+/** Rule-breaking magic that no trigger could express. The engine knows each one by name. */
+export const BENDS = ['stay', 'slowburn', 'backwards', 'doubled', 'deepcold', 'heldpower'] as const;
+export type Bend = (typeof BENDS)[number];
+
+/** One line of magic: a reaction or a bent rule. */
+export interface Line { text: string; passive?: Passive; bend?: Bend }
+
+export interface Piece { id: string; name: string; text: string; flavor: string }
+export interface Nature extends Piece { line: Line; traitName: string }
 export interface Spell extends Piece { effects: readonly Effect[] }
-export interface Artifact extends Piece { passive: Passive }
-export interface Pet extends Piece { passive: Passive }
 
-export interface Member { wizard: string; spell: string; artifact: string }
-export interface Team { members: Member[]; pet: string }
+export type Rarity = 'plain' | 'strange' | 'singular';
 
-export interface Content {
-  wizards: Record<string, Wizard>;
-  spells: Record<string, Spell>;
-  artifacts: Record<string, Artifact>;
-  pets: Record<string, Pet>;
+/** A finished wand, whether generated from a seed or written by hand for a rival. */
+export interface Wand {
+  key: string;
+  name: string;
+  story: string;
+  rarity: Rarity;
+  hp: number;
+  speed: number;
+  stem: string;
+  lines: Line[];
 }
+export interface Pet {
+  key: string;
+  species: string;
+  name: string;
+  temper: string;
+  rarity: Rarity;
+  hp: number;
+  speed: number;
+  /** What it does on its turn. */
+  act: { text: string; effects: readonly Effect[] };
+  lines: Line[];
+}
+
+/** Everything one side brings to a duel. */
+export interface Loadout { nature: Nature; wand: Wand; pet: Pet; spells: readonly [Spell, Spell, Spell] }
 
 export type Side = 0 | 1;
-/** Units are numbered 0-2 (side 0) and 3-5 (side 1). */
-export type UnitId = number;
+/** 0 my wizard, 1 my pet, 2 rival wizard, 3 rival pet. */
+export type UnitId = 0 | 1 | 2 | 3;
 
-/** What caused something, for the log and the after-fight report. */
 export type Cause =
-  | { kind: 'spell' | 'trait' | 'artifact'; id: string; unit: UnitId }
-  | { kind: 'pet'; id: string; side: Side }
+  | { kind: 'spell'; id: string; unit: UnitId }
+  | { kind: 'nature' | 'wand' | 'pet'; side: Side; line: number }
+  /** The pet's own action. */
+  | { kind: 'act'; unit: UnitId }
   | { kind: 'burn' | 'thorns' | 'dark' };
 
 /** The fight, as a list of facts. The battle view only ever reads this. */
 export type Ev =
   | { k: 'turn'; u: UnitId; time: number; given: boolean }
-  | { k: 'cast'; u: UnitId; spell: string }
+  | { k: 'cast'; u: UnitId; spell: string; slot: number; again: boolean }
+  | { k: 'act'; u: UnitId }
   | { k: 'proc'; by: Cause; combo: number }
   | { k: 'hit'; by: Cause; to: UnitId; n: number; soaked: number; hp: number; ward: number }
   | { k: 'give'; by: Cause; to: UnitId; status: Status; n: number; total: number }
@@ -83,7 +94,7 @@ export type Ev =
   | { k: 'freeze'; to: UnitId; total: number }
   | { k: 'skip'; u: UnitId }
   | { k: 'fall'; u: UnitId; by: Cause }
-  | { k: 'rise'; u: UnitId; hp: number; by: Cause }
+  | { k: 'stay'; u: UnitId; hp: number }
   | { k: 'dark'; n: number }
   | { k: 'end'; winner: Side };
 
