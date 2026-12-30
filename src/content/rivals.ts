@@ -30,7 +30,7 @@ export const RIVALS: readonly Rival[] = [
     teaches: 'gate', gift: 'pet',
     loadout: {
       nature: NATURES.grave!, spells: book('hedge', 'gate', 'moon'),
-      wand: wand('r-tam', 'The Handle of the Good Shovel', 'The bad shovel is still down there.', 84, 8, 'chair', [say('On every 2nd spell you cast, hit the foe for 4.', { on: 'cast', who: 'me' }, [{ do: 'hit', n: 4, to: 'foe' }], 2)], 'plain'),
+      wand: wand('r-tam', 'The Handle of the Good Shovel', 'The bad shovel is still down there.', 50, 8, 'chair', [say('On every 2nd spell you cast, hit the foe for 4.', { on: 'cast', who: 'me' }, [{ do: 'hit', n: 4, to: 'foe' }], 2)], 'plain'),
       pet: pet('parapet', 'Eventually', 'Patient', say('When your pet is hurt, gain 2 {ward}.', { on: 'hurt', who: 'pet' }, [{ do: 'give', status: 'ward', n: 2, to: 'me' }]), { coat: 1, marking: 1 }),
     },
   },
@@ -41,7 +41,7 @@ export const RIVALS: readonly Rival[] = [
     teaches: 'encore', gift: 'wand',
     loadout: {
       nature: NATURES.burrow!, spells: book('broth', 'grievances', 'encore'),
-      wand: wand('r-pim', 'A Quill From No Known Bird', 'The library would like it back. The bird would like it back more.', 92, 12, 'bone', [say('When you cast, gain 1 {power}.', { on: 'cast', who: 'me' }, [{ do: 'give', status: 'power', n: 1, to: 'me' }])], 'plain'),
+      wand: wand('r-pim', 'A Quill From No Known Bird', 'The library would like it back. The bird would like it back more.', 84, 12, 'bone', [say('When you cast, gain 1 {power}.', { on: 'cast', who: 'me' }, [{ do: 'give', status: 'power', n: 1, to: 'me' }])], 'plain'),
       pet: pet('soot', 'Footnote', 'Nosy', say('Every 2nd time your pet acts, heal 3.', { on: 'cast', who: 'pet' }, [{ do: 'heal', n: 3, to: 'me' }], 2), { coat: 0, marking: 2 }),
     },
   },
@@ -63,7 +63,7 @@ export const RIVALS: readonly Rival[] = [
     teaches: 'briar', gift: 'wand',
     loadout: {
       nature: NATURES.moss!, spells: book('briar', 'hedge', 'gate'),
-      wand: wand('r-loam', 'The Root of the Matter', 'Still attached to something. Best not to pull.', 130, 8, 'root', [say('Every 2nd time you are hurt, gain 1 {thorns}.', { on: 'hurt', who: 'me' }, [{ do: 'give', status: 'thorns', n: 1, to: 'me' }], 2)]),
+      wand: wand('r-loam', 'The Root of the Matter', 'Still attached to something. Best not to pull.', 112, 8, 'root', [say('Every 2nd time you are hurt, gain 1 {thorns}.', { on: 'hurt', who: 'me' }, [{ do: 'give', status: 'thorns', n: 1, to: 'me' }], 2)]),
       pet: pet('parapet', 'Landlord', 'Cozy', say('When you gain {ward}, heal 1.', { on: 'gain', who: 'me', status: 'ward' }, [{ do: 'heal', n: 1, to: 'me' }]), { coat: 2, marking: 3 }),
     },
   },
@@ -96,4 +96,9 @@ export const RIVALS: readonly Rival[] = [
   },
 ];
 
+/** The book each nature starts with: shows the nature working, and leaves the best order to be discovered. */
+export const FIRST_BOOKS: Record<string, readonly [string, string, string]> = {
+  candle: ['tallow', 'moon', 'grievances'], frost: ['grievances', 'moon', 'hedge'], moss: ['hedge', 'moon', 'grievances'],
+  ink: ['moon', 'tallow', 'grievances'], moth: ['tallow', 'grievances', 'moon'], burrow: ['moon', 'grievances', 'hedge'],
+};
 export const FIRST_SPELLS = ['tallow', 'snuff', 'moon', 'hedge', 'broth', 'grievances'] as const;

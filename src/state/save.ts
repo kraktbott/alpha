@@ -24,6 +24,8 @@ export interface Save {
   duels: number;
   /** Wands found since the last singular one. */
   dry: number;
+  /** A beaten rival whose gift has not been opened yet, or ''. */
+  owed: string;
   settings: { sound: boolean; music: boolean; calm: boolean; fast: boolean };
 }
 
@@ -40,7 +42,7 @@ export function fresh(): Save {
   const r = rng(newSeed());
   return {
     v: 1, made: false, name: randomName(), look: randomLook(r), nature: FIRST_NATURES[r() % FIRST_NATURES.length]!, wands: [], wand: 0, pets: [], pet: 0,
-    spells: [...FIRST_SPELLS], book: ['tallow', 'moon', 'hedge'], beaten: [], duels: 0, dry: 0,
+    spells: [...FIRST_SPELLS], book: ['tallow', 'moon', 'hedge'], beaten: [], duels: 0, dry: 0, owed: '',
     settings: { sound: true, music: true, calm: false, fast: false },
   };
 }
@@ -70,7 +72,7 @@ export function repair(x: unknown): Save {
     look: o.look && typeof o.look === 'object' ? safeLook(o.look as Partial<Look>) : f.look,
     nature: typeof o.nature === 'string' && Object.hasOwn(NATURES, o.nature) ? o.nature : f.nature,
     wands, wand: int(o.wand, 0, wands.length - 1) ?? 0, pets, pet: int(o.pet, 0, pets.length - 1) ?? 0,
-    spells, book: book.length === 3 ? (book as [string, string, string]) : f.book, beaten, duels: int(o.duels) ?? 0, dry: int(o.dry) ?? 0,
+    spells, book: book.length === 3 ? (book as [string, string, string]) : f.book, beaten, duels: int(o.duels) ?? 0, dry: int(o.dry) ?? 0, owed: typeof o.owed === 'string' && beaten.includes(o.owed) ? o.owed : '',
     settings: { sound: flag('sound'), music: flag('music'), calm: flag('calm'), fast: flag('fast') },
   };
 }

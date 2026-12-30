@@ -29,7 +29,7 @@ export function report(sides: readonly [Loadout, Loadout], res: Result, me: Side
   const loser = won ? theirs : mine;
 
   // Biggest chain
-  let best = { n: 0, side: me as Side, names: [] as string[] };
+  const best: { n: number; names: string[] }[] = [{ n: 0, names: [] }, { n: 0, names: [] }];
   let names: string[] = [], side: Side = me;
   const add = (n: string) => { if (names.at(-1) !== n && !names.includes(n)) names.push(n); };
   const dealt = new Map<string, number>();
@@ -43,7 +43,7 @@ export function report(sides: readonly [Loadout, Loadout], res: Result, me: Side
     if (e.k === 'turn') { if (!e.given) { names = []; side = (e.u < 2 ? 0 : 1); } }
     if (e.k === 'cast') { const n = sides[e.u < 2 ? 0 : 1].spells[e.slot]!.name; add(n); actor = n; if (e.u === mine && e.spell === 'snuff') snuffs++; }
     if (e.k === 'act') { actor = sides[e.u < 2 ? 0 : 1].pet.name; add(actor); }
-    if (e.k === 'proc') { add(causeName(e.by, sides)); if (e.combo > best.n) best = { n: e.combo, side, names: [...names] }; }
+    if (e.k === 'proc') { add(causeName(e.by, sides)); if (e.combo > best[side]!.n) best[side] = { n: e.combo, names: [...names] }; }
     if (e.k === 'skip' && e.u === mine) skips++;
     if (e.k === 'give' && e.status === 'burn' && e.to === theirs) myBurn += e.n;
     if (e.k === 'hit') {
@@ -67,9 +67,9 @@ export function report(sides: readonly [Loadout, Loadout], res: Result, me: Side
   const status = (s: Status) => rival.wand.lines.concat(rival.nature.line, ...rival.pet.lines).some((l) => l.passive?.effects.some((x) => x.do === 'give' && x.status === s)) || rival.spells.some((x) => x.effects.some((y) => y.do === 'give' && y.status === s));
 
   const why = won
-    ? `${top.name} did ${pct}% of the work.${turnedAt && lead === 1 ? ` You pulled ahead with ${turnedAt}.` : ''}`
+    ? `${top.name} did ${pct}% of the work.${turnedAt === top.name && lead === 1 ? ' That is what turned it.' : turnedAt && lead === 1 ? ` You pulled ahead with ${turnedAt}.` : ''}`
     : skips >= 2 ? `You lost ${skips} turns to Frost, and ${top.name} did ${pct}% of the damage.`
-      : `${top.name} did ${pct}% of the damage.${turnedAt && lead === -1 ? ` It slipped away at ${turnedAt}.` : ''}`;
+      : `${top.name} did ${pct}% of the damage.${turnedAt === top.name && lead === -1 ? ' You never quite recovered.' : turnedAt && lead === -1 ? ` It slipped away at ${turnedAt}.` : ''}`;
 
   const my = sides[me], has = (id: string) => my.spells.some((s) => s.id === id);
   const spends = my.spells.some((s) => s.effects.some((x) => x.do === 'hit'));
@@ -87,5 +87,7 @@ export function report(sides: readonly [Loadout, Loadout], res: Result, me: Side
   else if (has('broth')) tip = 'Power is spent on your next hitting spell, once for every hit. Follow Ghost Broth with Five Small Grievances.';
   else if (darkHits) tip = 'It went on so long that the Dark got involved. Bring something that ends it.';
   else tip = 'Look at what your wand reacts to, then pick spells that set it off more often.';
-  return { won, combo: { n: best.n, mine: best.side === me, names: best.names.slice(0, 4) }, causes, why, tip };
+  // Winners hear about their own best moment. Losers hear about whichever was bigger.
+  const own = best[me]!, other = best[foe]!, mineShown = own.n > 1 && (won || own.n >= other.n), shown = mineShown || won ? own : other;
+  return { won, combo: { n: shown.n, mine: shown === own, names: shown.names.slice(0, 3) }, causes, why, tip };
 }

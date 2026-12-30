@@ -1,12 +1,18 @@
 # Progress
 
-**Now:** M0 is done and deployed. M1 is paused: on 2026-12-30 the owner redirected the game.
+**Now:** M1 is built. Waiting for the owner's verdict on art style and duel feel. Do not mass-produce content before it.
 
-**The redirection (owner's words):** "alter the game structure so that it's based on uniqueness and customization of a player's individual personal wizard, and that's what they take to duel. The main artifacts to chase after should be unique individual player wands (should be a big deal and differentiator), and rare and unique pets."
-Where this conflicts with `docs/PROMPT.md` (teams of three, collecting wizards), the redirection wins. Clarifying questions come before any redesign.
+## Done
+- M0: foundation, tests, deploy pipeline that replays tests on the live site.
+- M1: castle screen, mirror (make your wizard), nature, first wand, first pet, preparing, full duel playback, results with reasons and a tip, six rivals, saving, sound, offline play.
 
-**Built so far, on the branch and not merged**
-- Duel simulator (`src/sim`), tests, and a balance search (`npm run balance`). Written for teams of three; the statuses, triggers and chain rules do not depend on team size.
-- Pixel-art engine (`src/art/paint.ts`), palette, 6 wizards, 14 icons, 2 pets, 6 status marks.
+## Next, after the verdict
+1. Apply the verdict and the chosen name (title, manifest, page title, icons).
+2. M2: the castle as a place with rooms and residents; the bonded wand grows.
 
-**Known issues:** the pet Soot is too dark; the thorns mark looks too much like frost.
+## Known gaps
+- Never tried on a real iPhone; CI uses WebKit, which is close but not the same.
+- Sound was built by reasoning, and no person has listened to it yet.
+- No save export or import yet (planned with M2).
+- Balance: Encore and the whistle spell are overused; Tallow and Briar are weak.
+- Only 3 pet species, 12 spells, 7 natures: enough to judge, not enough to last.

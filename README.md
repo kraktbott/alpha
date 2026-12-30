@@ -1,5 +1,5 @@
 # Crookwick
 
-A strange little castle, and the wizards who wandered in. A browser game for phones.
+Make one odd wizard, bond with a wand nobody else will ever have, and duel. A browser game for phones.
 
 Play: https://kraktbott.github.io/alpha/

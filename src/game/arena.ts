@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { drawNumber } from '../art/numbers';
 import { num, RAMPS as R, STATUS_COLOR } from '../art/palette';
 import { drawPet } from '../art/pets';
 import { glade, moon } from '../art/scenery';
@@ -28,6 +29,12 @@ const SPELL_COLOR: Record<string, string> = {
   tallow: R.gold[4], snuff: R.gold[5], grievances: R.wax[3], shoulder: R.ice[4], hedge: R.moss[4], moon: R.wax[4], encore: R.rose[4], broth: R.moss[5], whistle: R.gold[5], gate: R.stone[4], stare: R.rose[4], briar: R.moss[4],
 };
 
+/** Where the two wizards' feet go, given the room the overlay leaves. */
+export function standing(h: number, top: number, bottom: number): { foeY: number; meY: number } {
+  const room = h - bottom - top;
+  return { foeY: Math.round(top + Math.max(66, room * 0.4)), meY: Math.round(h - bottom - Math.max(5, room * 0.05)) };
+}
+
 export class Arena extends Stage {
   private bout!: Bout;
   private actors: Actor[] = [];
@@ -40,12 +47,11 @@ export class Arena extends Stage {
   skipping = false;
   constructor() { super('arena'); }
 
-  init(b: Bout): void { this.bout = b; this.over = false; this.skipping = false; this.waits = []; this.actors = []; this.runes = []; this.clock = 0; }
+  init(b: Bout): void { this.bout = b; this.over = false; this.skipping = false; this.waits = []; this.actors = []; this.runes = []; this.clock = 0; this.tempo = 1; }
 
   create(): void {
     const { w, h } = this, { sides, top, bottom } = this.bout;
-    const room = h - bottom - top;
-    const foeY = Math.round(top + Math.min(76, room * 0.47)), meY = Math.round(h - bottom - Math.min(14, room * 0.05));
+    const { foeY, meY } = standing(h, top, bottom);
     const horizon = Math.max(24, foeY - 34), ringY = (foeY + meY) / 2 + 2;
     this.add.image(0, 0, this.tex(`glade${w}x${h}x${horizon}`, () => glade(w, h, horizon, ringY))).setOrigin(0);
     this.fog(horizon + 2, 1, R.night[6], 0.12);
@@ -80,7 +86,9 @@ export class Arena extends Stage {
   skip(): void { this.skipping = true; this.waits.splice(0).forEach((x) => x.go()); }
   /** Stop without finishing, for example when leaving the screen. */
   abandon(): void { this.over = true; this.skip(); }
-  private wait(ms: number): Promise<void> { return this.skipping ? Promise.resolve() : new Promise((go) => this.waits.push({ at: this.clock + ms, go })); }
+  /** Long duels get faster, so the ending always arrives with some speed on it. */
+  private tempo = 1;
+  private wait(ms: number): Promise<void> { return this.skipping ? Promise.resolve() : new Promise((go) => this.waits.push({ at: this.clock + ms / this.tempo, go })); }
 
   private origin(by: Cause): Actor | null {
     if (by.kind === 'spell' || by.kind === 'act') return this.actors[by.unit]!;
@@ -98,16 +106,7 @@ export class Arena extends Stage {
   /** Where the wand tip is, in a casting pose. */
   private tip(a: Actor): { x: number; y: number } { return a.pet ? { x: a.x, y: a.y - 16 } : { x: a.x + (a.sprite.flipX ? -15 : 15), y: a.y - 40 }; }
   private pop(a: Actor, text: string, color: string, big = false): void {
-    const key = `n${text}${color}${big ? 'b' : ''}`;
-    if (!this.textures.exists(key)) {
-      const c = document.createElement('canvas'), g = c.getContext('2d')!, size = big ? 20 : 15, font = `${size}px "Jersey 10"`;
-      g.font = font; c.width = Math.ceil(g.measureText(text).width) + 4; c.height = size + 2; g.font = font; g.textBaseline = 'top';
-      g.fillStyle = R.night[0]; for (const [x, y] of [[1, 0], [0, 1], [2, 1], [1, 2], [0, 0], [2, 2], [0, 2], [2, 0]] as const) g.fillText(text, x + 1, y);
-      g.fillStyle = color; g.fillText(text, 2, 1);
-      // Fonts are smoothed by the browser; snap every pixel to fully on or off so numbers match the art.
-      const d = g.getImageData(0, 0, c.width, c.height); for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i]! > 110 ? 255 : 0; g.putImageData(d, 0, 0);
-      this.textures.addCanvas(key, c);
-    }
+    const key = this.tex(`n${text}${color}${big ? 'b' : ''}`, () => drawNumber(text, color, big ? 2 : 1));
     const t = this.add.image(Math.round(a.x + (Math.random() - 0.5) * 18), a.y - (a.pet ? 22 : 44), key).setDepth(70);
     this.tweens.add({ targets: t, y: t.y - 16, duration: 640, ease: 'Cubic.out' });
     this.tweens.add({ targets: t, alpha: 0, delay: 480, duration: 200, onComplete: () => t.destroy() });
@@ -126,7 +125,7 @@ export class Arena extends Stage {
   private async run(): Promise<void> {
     const { sides, result, hud } = this.bout, loadouts = [sides[0].loadout, sides[1].loadout] as const;
     await this.wait(650);
-    let combo = 0, shotFrom: Cause | null = null;
+    let turns = 0, combo = 0, shotFrom: Cause | null = null;
     for (const e of result.log) {
       if (this.over) return;
       const quick = combo > 0 ? Math.max(0.34, 1 - combo * 0.07) : 1;
@@ -135,7 +134,8 @@ export class Arena extends Stage {
           if (!e.given && combo) { combo = 0; hud.combo(0, ''); this.lightRunes(0); }
           shotFrom = null;
           if (e.given && !this.skipping) { hud.shout('Right away!', e.u < 2 ? 0 : 1); await this.wait(160); }
-          await this.wait(e.u % 2 ? 90 : 170);
+          this.tempo = 1 + Math.min(0.9, Math.max(0, ++turns - 8) * 0.045);
+          await this.wait(e.u % 2 ? 70 : 140);
           break;
         }
         case 'cast': {
@@ -145,10 +145,10 @@ export class Arena extends Stage {
           hud.shout(e.again ? `${s.name}, again!` : s.name, side);
           this.pose(a, POSE.cast, 430);
           play.cast(side === 0);
-          const icon = this.add.image(a.x, a.y - 66, this.tex('i' + s.id, () => drawIcon(s.id))).setDepth(65).setScale(1);
-          this.tweens.add({ targets: icon, y: icon.y - 7, duration: 320, ease: 'Back.out', onComplete: () => icon.destroy() });
+          const icon = this.add.image(a.x + (side ? -30 : 30), a.y - 50, this.tex('i' + s.id, () => drawIcon(s.id))).setDepth(65);
+          this.tweens.add({ targets: icon, y: icon.y - 7, duration: 380, ease: 'Back.out', onComplete: () => icon.destroy() });
           this.burst(this.tip(a).x, this.tip(a).y, SPELL_COLOR[s.id] ?? R.wax[4], 7, 14, 4);
-          await this.wait(e.again ? 250 : 330);
+          await this.wait(e.again ? 230 : 300);
           if (s.id === 'moon') await this.dropMoon(this.actors[side ? 0 : 2]!);
           break;
         }

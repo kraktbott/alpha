@@ -84,8 +84,8 @@ export const natureIcon = (id: string, scale = 1) => pic(drawNature(id), scale);
 export const petPic = (p: { species: string; look: PetLook }, scale = 1, label?: string) => alive((b) => drawPet(p.species, p.look, b % 4), scale, label);
 
 export const RARITY_NAME: Record<Rarity, string> = { plain: 'Plain', strange: 'Strange', singular: 'Singular' };
-/** Rarity is always a word and a number of stars, never only a colour. */
-export const rarityTag = (r: Rarity) => el('span', { class: `rarity r-${r}` }, `${r === 'plain' ? '\u2022' : r === 'strange' ? '\u2022\u2022' : '\u2022\u2022\u2022'} ${RARITY_NAME[r]}`);
+/** Rarity is always a word and a number of gems, never only a colour. */
+export const rarityTag = (r: Rarity) => el('span', { class: `rarity r-${r}` }, ...Array.from({ length: r === 'plain' ? 1 : r === 'strange' ? 2 : 3 }, () => el('i', {})), RARITY_NAME[r]);
 
 export function button(label: Child, onclick: () => void, cls = 'plain', extra: Props = {}): HTMLButtonElement {
   return el('button', { class: `btn ${cls}`, type: 'button', ...extra, onclick: () => { wake(); play.tap(); onclick(); } }, label);

@@ -41,7 +41,7 @@ export function duelHud(sides: readonly [Fighter, Fighter], names: readonly [str
       combo.style.opacity = '1';
       combo.style.fontSize = `${Math.min(84, 38 + n * 2.6)}px`;
       const w = WORDS.find(([k]) => n >= k)?.[1];
-      combo.replaceChildren(`\u00d7${n}`, el('small', {}, w ? `${w}! ${from}` : from));
+      combo.replaceChildren(`\u00d7${n}`, el('small', {}, w ? el('b', {}, `${w}!`) : null, from));
       again(combo, 'hit');
     },
   };

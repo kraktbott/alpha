@@ -23,7 +23,7 @@ await tap('Let it in'); await shot('prepare');
 await tap('Look closer'); await shot('closer'); await page.getByRole('button', { name: 'Close', exact: true }).tap(); await page.waitForTimeout(300);
 const t0 = Date.now();
 await page.getByRole('button', { name: 'Duel', exact: true }).tap();
-for (let i = 0; i < 9; i++) { await page.waitForTimeout(1500); await shot('duel' + i); }
+for (let i = 0; i < 9; i++) { await page.waitForTimeout(900); await shot('duel' + i); }
 await page.waitForSelector('.verdict', { timeout: 90000 }).catch(() => console.log('no verdict'));
 console.log('duel took', ((Date.now() - t0) / 1000).toFixed(1), 's'); await page.waitForTimeout(400); await shot('result');
 await b.close();

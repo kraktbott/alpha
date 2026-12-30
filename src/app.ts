@@ -6,11 +6,11 @@ import { RAMPS } from './art/palette';
 import { play, setAudio, setMood, wake } from './audio/sound';
 import { nodes, partners, spellNode } from './content/links';
 import { SPECIES } from './content/pets';
-import { RIVALS, type Rival } from './content/rivals';
+import { FIRST_BOOKS, RIVALS, type Rival } from './content/rivals';
 import { FIRST_NATURES, NATURES, SPELLS } from './content/spells';
 import { wandFrom } from './content/wands';
 import type { Display } from './game/display';
-import type { Arena, Bout, Fighter } from './game/arena';
+import { standing, type Arena, type Bout, type Fighter } from './game/arena';
 import type { Home } from './game/home';
 import { duel } from './sim/duel';
 import { report } from './sim/report';
@@ -45,10 +45,20 @@ const nextRival = (): Rival => RIVALS.find((r) => !save.beaten.includes(r.id)) ?
 function title(): void {
   toHome();
   show(div('screen', el('h1', { class: 'logo' }, 'Crookwick'), div('grow'),
-    button(save.made ? 'Come in' : 'Knock on the door', () => (save.made ? atHome() : mirror(true)), 'gold')));
+    button(save.made ? 'Come in' : 'Knock on the door', () => (save.made ? atHome() : save.pets.length ? welcome() : save.wands.length ? petNight() : mirror(true)), 'gold')));
+}
+/** The opening is over: from here on there is a wizard, a wand and a pet. */
+function welcome(): void { save.made = true; store(); prepare(RIVALS[0]!); }
+/** If the game was closed before a rival's gift was opened, it is still by the door. */
+function owed(): boolean { const r = RIVALS.find((x) => x.id === save.owed); if (r) gift(r); return !!r; }
+function gift(r: Rival): void {
+  const done = () => (save.beaten.length === RIVALS.length ? finale() : ladder());
+  save.owed = '';
+  if (r.gift === 'wand') ceremony(rollWand(), `${r.name} left this by the door`, done); else petMeets(rollPet(), `${r.name} was not the only one at the gate`, done);
 }
 function atHome(): void {
   toHome();
+  if (owed()) return;
   const r = nextRival(), done = save.beaten.length === RIVALS.length;
   show(div('screen',
     div('home-top', div('plate', el('div', {}, save.name), el('div', { class: 'small dim' }, `${NATURES[save.nature]!.name} wizard, ${save.beaten.length} of ${RIVALS.length} rivals beaten`)), button('Menu', settings)),
@@ -114,13 +124,13 @@ function natures(first: boolean, then: () => void): void {
   const list = div('scroll grow'), known = [...FIRST_NATURES, ...(save.beaten.includes('tam') ? ['grave'] : [])];
   const paint = () => list.replaceChildren(...known.map((id) => { const n = NATURES[id]!; return el('button', { class: `tile card${id === chosen ? ' on' : ''}`, type: 'button', 'aria-pressed': String(id === chosen), onclick: () => { wake(); play.place(); chosen = id; const y = list.scrollTop; paint(); list.scrollTop = y; } }, natureIcon(id), el('span', {}, el('b', {}, n.name), el('p', {}, rich(n.text)), id === chosen ? el('p', { class: 'flavor' }, n.flavor) : null)); }));
   paint();
-  show(div('screen veil', el('h2', { class: 'center' }, 'What is your nature?'), list, button(first ? 'Yes, that' : 'Done', () => { save.nature = chosen; store(); then(); }, 'gold')));
+  show(div('screen veil', el('h2', { class: 'center' }, 'What is your nature?'), list, button(first ? 'Yes, that' : 'Done', () => { save.nature = chosen; if (first) save.book = [...(FIRST_BOOKS[chosen] ?? save.book)]; store(); then(); }, 'gold')));
 }
 
 // ---------------------------------------------------------------- wands
 const wandPic = (w: ReturnType<typeof wandFrom>, scale = 1) => alive((b) => drawWand(lookOf(w.parts, w.rarity), b), scale, w.name);
 const paceText = (w: Wand) => `${w.speed >= 12 ? 'Quick' : w.speed >= 10 ? 'Steady' : 'Heavy'}: ${w.hp} health, speed ${w.speed}`;
-const wandFacts = (w: Wand): HTMLElement[] => [div('row', rarityTag(w.rarity), el('span', { class: 'small dim' }, paceText(w))), div('lines', ...w.lines.map((l) => p(rich(l.text))))];
+const wandFacts = (w: Wand): HTMLElement[] => [div('row facts', rarityTag(w.rarity), el('span', { class: 'small dim' }, paceText(w))), div('lines', ...w.lines.map((l) => p(rich(l.text))))];
 /** The first wand: three lights in the dark wood. Any of them will do. One of them is yours. */
 function wandNight(): void {
   setMood('hush');
@@ -143,23 +153,23 @@ function ceremony(o: OwnedWand, lead: string, then: () => void): void {
   image.classList.add('reveal');
   show(div('screen veil', p(lead, 'center dim'), div('stage', image),
     div('after col', el('h2', { class: 'center' }, w.name), div('panel col', ...wandFacts(w), p(w.story, 'flavor'))),
-    div('after', first ? wide('Take it', then) : div('row', button('Keep mine', then), button('Bond with this', () => { save.wand = i; store(); then(); }, 'gold')))));
+    div('after', first ? wide('Take it', then) : div('row', button('Keep mine', then), button('Bond with it', () => { save.wand = i; store(); then(); }, 'gold')))));
   fit(image, 2);
 }
 const wide = (label: string, go: () => void) => { const b = button(label, go, 'gold'); b.style.width = '100%'; return b; };
 function wandRack(back: () => void): void {
   const close = sheet('Your wands', [
-    ...save.wands.map((o, i) => { const w = wandFrom(o.seed, o.rarity), mine = i === save.wand; return el('button', { class: `tile card${mine ? ' on' : ''}`, type: 'button', onclick: () => { play.place(); save.wand = i; store(); close(); back(); } }, wandPic(w), div('col', el('b', {}, w.name), ...wandFacts(w), p(w.story, 'flavor'), p(`${mine ? 'Bonded. ' : ''}${o.duels} ${o.duels === 1 ? 'duel' : 'duels'}, ${o.wins} won`, 'small dim'))); }),
+    ...save.wands.map((o, i) => [o, i] as const).sort((a, b) => Number(b[1] === save.wand) - Number(a[1] === save.wand) || b[1] - a[1]).map(([o, i]) => { const w = wandFrom(o.seed, o.rarity), mine = i === save.wand; return el('button', { class: `tile card${mine ? ' on' : ''}`, type: 'button', onclick: () => { play.place(); save.wand = i; store(); close(); back(); } }, wandPic(w), div('col', el('b', {}, w.name), ...wandFacts(w), p(w.story, 'flavor'), p(`${mine ? 'Bonded. ' : ''}${o.duels} ${o.duels === 1 ? 'duel' : 'duels'}, ${o.wins} won`, 'small dim'))); }),
     p('Beat rivals to find more wands.', 'small dim'),
   ]);
 }
 
 // ---------------------------------------------------------------- pets
-const petFacts = (x: Pet): HTMLElement[] => [div('row', rarityTag(x.rarity), el('span', { class: 'small dim' }, `${x.temper} ${SPECIES[x.species]!.name}, ${x.hp} health, speed ${x.speed}`)), div('lines', p(rich(x.act.text)), ...x.lines.map((l) => p(rich(l.text))))];
+const petFacts = (x: Pet): HTMLElement[] => [div('row facts', rarityTag(x.rarity), el('span', { class: 'small dim' }, `${x.temper} ${SPECIES[x.species]!.name}, ${x.hp} health, speed ${x.speed}`)), div('lines', p(rich(x.act.text)), ...x.lines.map((l) => p(rich(l.text))))];
 function petNight(): void {
   const o = rollPet();
   o.rarity = 'plain';
-  petMeets(o, 'Something has followed you home', () => { save.made = true; store(); prepare(RIVALS[0]!); });
+  petMeets(o, 'Something has followed you home', welcome);
 }
 function petMeets(o: OwnedPet, lead: string, then: () => void): void {
   save.pets.push(o);
@@ -176,14 +186,16 @@ function petDen(back: () => void): void {
 }
 
 // ---------------------------------------------------------------- rivals and getting ready
-const face = (r: Rival) => div('crop slot', pic(drawWizard(r.id, POSES[0]!)));
+const BROW: Record<string, number> = { loam: 11, isolde: 11, ottoline: 12, vesper: 12 };
+const face = (r: Rival) => { const c = pic(drawWizard(r.id, POSES[0]!)); c.style.top = `calc(var(--px) * -${BROW[r.id] ?? 16})`; return div('crop slot', c); };
 function ladder(): void {
   toHome();
   const next = nextRival();
   show(div('screen veil', el('h2', { class: 'center' }, 'Who is at the gate?'), div('scroll grow', ...RIVALS.map((r, i) => {
     const beaten = save.beaten.includes(r.id), open = beaten || r === next;
-    return el('button', { class: 'tile card', type: 'button', disabled: !open, onclick: () => { play.tap(); prepare(r); } }, open ? face(r) : div('crop slot'), el('span', {}, el('b', {}, open ? r.name : 'Somebody'), p(open ? `${r.title}${beaten ? ', beaten' : ''}` : `Beat ${RIVALS[i - 1]!.name} first`, 'dim'), open ? p(r.plan, 'small') : null));
+    return el('button', { class: 'tile card', type: 'button', disabled: !open, 'data-next': r === next, onclick: () => { play.tap(); prepare(r); } }, open ? face(r) : div('crop slot'), el('span', {}, el('b', {}, open ? r.name : 'Somebody'), p(open ? `${r.title}${beaten ? ', beaten' : ''}` : `Beat ${RIVALS[i - 1]!.name} first`, 'dim'), open ? p(r.plan, 'small') : null));
   })), button('Back', atHome)));
+  document.querySelector('[data-next]')?.scrollIntoView({ block: 'center' });
 }
 function lookCloser(r: Rival): void {
   const l = r.loadout, texts = [l.nature.text, l.pet.act.text, ...l.wand.lines.map((x) => x.text), ...l.pet.lines.map((x) => x.text), ...l.spells.map((s) => s.text)];
@@ -225,9 +237,9 @@ function prepare(r: Rival, picked = 0): void {
   };
   paint(); describe(save.book[slot]!);
   const newcomer = save.duels === 0;
-  show(div('screen veil',
-    div('versus panel', face(r), div('col', el('b', { class: 'kw-power' }, r.name), p(newcomer ? `"${r.hello}"` : r.plan, 'small'), button('Look closer', () => lookCloser(r)))),
-    p(newcomer ? 'Your book is cast in this order, over and over. Tap a slot, then a spell.' : 'Your book, in order', 'small dim'),
+  show(div('screen veil prep',
+    div('versus panel gate', face(r), div('col', el('b', { class: 'kw-power' }, r.name), p(newcomer ? `\u201c${r.hello}\u201d` : r.plan, 'small'), button('Look closer', () => lookCloser(r)))),
+    p(newcomer ? 'Your book is cast in this order, over and over. Tap a slot, then a spell.' : 'Your book, in order', `small dim${newcomer ? '' : ' spare'}`),
     book, tray, about, div('grow'), kit,
     div('row', button('Back', () => (save.beaten.length ? ladder() : atHome())), (() => { const b = button('Duel', () => fight(r), 'gold'); b.style.flex = '2'; return b; })())));
 }
@@ -243,8 +255,8 @@ function fight(r: Rival, seed = newSeed()): void {
   const parts = duelHud(sides, [save.name, r.name], div('controls', speed, button('Skip', () => arena.skip())));
   show(parts.node);
   const box = parts.node.getBoundingClientRect(), foe = parts.foe.getBoundingClientRect(), mine = parts.me.getBoundingClientRect();
-  const top = (foe.bottom - box.top) / view.px, bottom = (box.bottom - mine.top) / view.px, room = view.h - top - bottom;
-  placeWords(parts.node, foe.bottom - box.top + 2, (top + room * 0.5) * view.px - 6, mine.top - box.top - 28);
+  const top = (foe.bottom - box.top) / view.px, bottom = (box.bottom - mine.top) / view.px, { foeY, meY } = standing(view.h, top, bottom);
+  placeWords(parts.node, (foeY + 7) * view.px, (foeY + 18 + (meY - 66 - foeY - 18) / 2) * view.px - 22, (meY - 72) * view.px);
   setMood('duel');
   const bout: Bout = { sides, result, hud: parts.hud, top, bottom, done: () => after(r, loadouts, result) };
   if (game.scene.isActive('home')) game.scene.stop('home');
@@ -255,7 +267,7 @@ function fight(r: Rival, seed = newSeed()): void {
 function after(r: Rival, loadouts: readonly [Loadout, Loadout], result: ReturnType<typeof duel>): void {
   const rep = report(loadouts, result), firstWin = rep.won && !save.beaten.includes(r.id), w = save.wands[save.wand]!;
   save.duels++; w.duels++; if (rep.won) w.wins++;
-  if (firstWin) { save.beaten.push(r.id); if (!save.spells.includes(r.teaches)) save.spells.push(r.teaches); }
+  if (firstWin) { save.beaten.push(r.id); save.owed = r.id; if (!save.spells.includes(r.teaches)) save.spells.push(r.teaches); }
   store();
   setMood('castle');
   if (rep.won) play.win(); else play.lose();
@@ -264,13 +276,12 @@ function after(r: Rival, loadouts: readonly [Loadout, Loadout], result: ReturnTy
     rep.combo.n > 1 ? div('fact', el('span', {}, rep.combo.mine ? 'Best combo' : 'Their combo'), el('span', {}, `\u00d7${rep.combo.n}: ${rep.combo.names.join(', then ')}`)) : null,
     ...rep.causes.slice(0, 3).map((c) => div('fact', el('span', {}, `${c.n} damage`), el('span', {}, c.name))),
     rep.tip ? el('p', { class: 'kw-power' }, `Try this: ${rep.tip}`) : null);
-  const gift = () => { const done = () => (save.beaten.length === RIVALS.length ? finale() : ladder()); if (r.gift === 'wand') ceremony(rollWand(), `${r.name} left this by the door`, done); else petMeets(rollPet(), `${r.name} was not the only one at the gate`, done); };
   show(div('screen veil', div('grow'), el('h1', { class: `verdict${rep.won ? '' : ' lost'}` }, rep.won ? 'You won' : 'You fell'),
-    div('versus', face(r), p(`"${rep.won ? r.lose : r.win}"`)),
+    div('versus', face(r), p(`\u201c${rep.won ? r.lose : r.win}\u201d`)),
     facts,
     firstWin ? div('versus panel', spellIcon(r.teaches), div('col', p(`${r.name} moves in, and teaches you ${SPELLS[r.teaches]!.name}.`, 'kw-power'), p(rich(SPELLS[r.teaches]!.text), 'small'))) : null,
     div('grow'),
-    firstWin ? wide('See what they left', gift) : div('col', div('row', button('Rematch', () => fight(r)), button(rep.won ? 'Other rivals' : 'Back', () => (save.beaten.length ? ladder() : atHome()))), wide('Change my build', () => prepare(r)))));
+    firstWin ? wide('See what they left', () => gift(r)) : div('col', div('row', button('Rematch', () => fight(r)), button(rep.won ? 'Other rivals' : 'Back', () => (save.beaten.length ? ladder() : atHome()))), wide('Change my build', () => prepare(r)))));
 }
 function finale(): void {
   toHome();
