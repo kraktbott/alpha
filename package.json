@@ -9,12 +9,17 @@
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test --trace off"
+    "e2e": "playwright test --trace off",
+    "balance": "tsx tools/balance.ts",
+    "ladder": "tsx tools/ladder.ts",
+    "icons": "tsx tools/icons.ts",
+    "openings": "tsx tools/openings.ts",
+    "duels": "tsx tools/duels.ts",
+    "screens": "tsx tools/screens.ts"
   },
   "dependencies": {
     "@fontsource/jacquard-12": "^6.0.0",
     "@fontsource/jersey-10": "^6.0.0",
-    "@fontsource/jersey-15": "^6.0.0",
     "@fontsource/pixelify-sans": "^6.0.0",
     "phaser": "^4.3.0"
   },
