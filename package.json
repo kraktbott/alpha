@@ -11,11 +11,10 @@
     "test": "vitest run",
     "e2e": "playwright test --trace off",
     "balance": "tsx tools/balance.ts",
-    "ladder": "tsx tools/ladder.ts",
     "icons": "tsx tools/icons.ts",
-    "openings": "tsx tools/openings.ts",
     "duels": "tsx tools/duels.ts",
-    "screens": "tsx tools/screens.ts"
+    "screens": "tsx tools/screens.ts",
+    "climb": "tsx tools/climb.ts"
   },
   "dependencies": {
     "@fontsource/jacquard-12": "^6.0.0",

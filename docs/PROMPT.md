@@ -235,3 +235,17 @@ Inspect the repository, save this brief, and write a short plan. Then begin M0 a
 - Pets: hand-designed species, but each animal has its own markings, temperament and sometimes a rare mutation.
 - The drawn characters: rivals who become residents once beaten.
 - Wand finds: about one a day, each with its own ceremony. Truly rare ones take a week or two, with protection against bad luck.
+
+**2026-12-30, after playing M1, word for word:** "Dueling needs to be redesigned to be more interactive, I also don't like the spell book 3-spell format, I think you should have the option to bring 3 spell types into the duel instead and use them at your discretion, and there should be a 'magic' system where each spell costs magic, some replenish it, or it's higher or lower based on wand and pet, etc. and I think duels should be randomized and built for infinity, instead of a set six opponents. The game should feel like an endless gameplay loop of getting better and better and should be built around dueling bots but also the option to duel another real player live (build the real player feature later but just keep it in mind for now)"
+
+Also: "I also want text to be slightly easier to read, without changing anything else about the art style."
+
+**The owner's answers to eight questions**
+- Rhythm: take turns.
+- Hand: three spell types, each with a cheap, a medium and an expensive spell.
+- Magic: refills a little each round. The wand sets how much you hold and how fast it returns; pets can bend it.
+- Knowledge: you see the opponent's types and magic, not what they are about to do.
+- On their turn: a hidden guard, bought beforehand with leftover magic (a block, a bounce or a trap).
+- Endless loop: climbs against ever tougher random wizards, with a reward choice between duels. A loss ends the climb; wands, pets and upgrades are kept.
+- Growth: real power without a limit. Bots grow too; live duels will match players of similar strength.
+- Castle: rooms bought with winnings make you stronger. The six drawn characters are rare bosses who move in when beaten.
