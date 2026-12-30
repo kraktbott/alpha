@@ -8,13 +8,13 @@ When the owner says "continue": read `docs/PROGRESS.md`, then keep going with th
 - `npm test`: logic tests (Vitest)
 - `npm run e2e`: phone-size play-throughs (Playwright; needs `npm run build` first). WebKit runs on CI only.
 
-- Tools: `npm run balance` (build search), `ladder` (rival difficulty), `openings` (starting books), `icons`. With `npm run preview` running: `duels` (times every rival), `screens` and `node tools/shots.mjs [w h]` (pictures in `.shots/`).
+- Tools: `npm run balance` (schools, natures, twists), `climb` (how strength grows over many climbs), `icons`. With `npm run preview` running: `screens` and `node tools/shots.mjs [w h]` (pictures in `.shots/`, or the folder named in `SHOTS`).
 
 ## Where things are
-- `src/sim` pure duel logic, no browser. `src/content` spells, wands, pets, rivals. `src/art` pictures painted by code. `src/state/save.ts` the save. `src/audio` sound.
-- `src/game` Phaser scenes (castle, arena). `src/ui/kit.ts` HTML pieces. `src/app.ts` every screen and how they connect.
+- `src/sim` pure duel logic, no browser. `src/content` spells, wands, pets, strangers, bosses, rooms, boons. `src/art` pictures painted by code. `src/state/save.ts` the save, `climb.ts` the loop. `src/audio` sound.
+- `src/game` Phaser scenes (castle, arena). `src/ui/kit.ts` HTML pieces, `battle.ts` the duel controls. `src/app.ts` every screen and how they connect.
 - Design and targets: `docs/GAME_DESIGN.md`. Look and voice: `docs/STYLE.md`.
-- The owner's redirection (end of `docs/PROMPT.md`): one personal wizard, unique wands, rare pets. It wins over the original brief.
+- The owner's redirection (end of `docs/PROMPT.md`): one personal wizard, unique wands, rare pets; then turn-based duels with magic and endless climbs. The newest wins.
 
 ## Standing rules (from the owner's brief)
 - The owner is a busy executive who plays on a phone. Never ask them about code, commands or merging.

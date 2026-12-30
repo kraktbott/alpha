@@ -1,177 +1,316 @@
 import { describe, expect, test } from 'vitest';
-import { petFrom, SPECIES } from '../src/content/pets';
-import { FIRST_SPELLS, RIVALS } from '../src/content/rivals';
-import { NATURES, SPELLS } from '../src/content/spells';
-import { FLAMES, rollRarity, TWISTS, wandFrom } from '../src/content/wands';
-import { duel, RULES } from '../src/sim/duel';
+import { choose } from '../src/sim/bot';
+import { act, begin, blocked, copy, legal, RULES, seenBy, type Duel } from '../src/sim/duel';
+import { autoplay, replay } from '../src/sim/play';
 import { rng } from '../src/sim/rng';
-import type { Bend, Effect, Ev, Line, Loadout, Passive, Result, Spell } from '../src/sim/types';
-import { build, randomGene } from '../tools/balance';
+import type { Action, Bend, Effect, Ev, GuardId, Line, Loadout, Passive, School, Side, Spell } from '../src/sim/types';
+import { randomLoadout } from '../tools/balance';
 
 /** Tiny made-up loadouts, so each rule is tested alone and tuning real content never breaks these tests. */
-interface Opt { spells?: Effect[][]; pet?: Effect[]; lines?: Line[]; petLines?: Line[]; hp?: number; speed?: number; petHp?: number; petSpeed?: number }
+interface Opt { spells?: Effect[][]; costs?: number[]; pet?: Effect[]; trick?: Effect[]; lines?: Line[]; petLines?: Line[]; hp?: number; might?: number; flow?: number; hold?: number; worn?: number }
 const p = (when: Passive['when'], effects: Effect[], every?: number): Line => ({ text: '', passive: { when, effects, ...(every ? { every } : {}) } });
 const b = (bend: Bend): Line => ({ text: '', bend });
 function side(o: Opt = {}): Loadout {
-  const s = (i: number): Spell => ({ id: `s${i}`, name: '', text: '', flavor: '', effects: o.spells?.[i] ?? [] });
+  const s = (i: number): Spell => ({ id: `s${i}`, name: '', text: '', flavor: '', school: 'x', cost: o.costs?.[i] ?? 1, effects: o.spells?.[i] ?? [] });
+  const school = (k: number): School => ({ id: `x${k}`, name: '', plan: '', spells: [s(k * 3), s(k * 3 + 1), s(k * 3 + 2)] });
   return {
     nature: { id: 'n', name: '', text: '', flavor: '', traitName: '', line: { text: '' } },
-    wand: { key: 'w', name: '', story: '', rarity: 'plain', hp: o.hp ?? 100, speed: o.speed ?? 10, stem: 'thorn', lines: o.lines ?? [] },
-    pet: { key: 'p', species: 'soot', name: '', temper: '', rarity: 'plain', hp: o.petHp ?? 30, speed: o.petSpeed ?? 1, act: { text: '', effects: o.pet ?? [] }, lines: o.petLines ?? [] },
-    spells: [s(0), s(1), s(2)],
+    wand: { key: 'w', name: '', story: '', rarity: 'plain', hp: o.hp ?? 100, hold: o.hold ?? 20, flow: o.flow ?? 4, first: 10, stem: 'thorn', lines: o.lines ?? [] },
+    pet: { key: 'p', species: 'soot', name: '', temper: '', rarity: 'plain', act: { text: '', effects: o.pet ?? [] }, trick: { name: '', text: '', effects: o.trick ?? [], rest: 3 }, lines: o.petLines ?? [] },
+    schools: [school(0), school(1), school(2)], might: o.might ?? 100, vigor: 100, charms: [], ...(o.worn ? { worn: o.worn } : {}),
   };
 }
-const run = (a: Opt, z: Opt = {}, seed = 1) => duel([side({ speed: 20, ...a }), side(z)], seed).log;
-const of = <K extends Ev['k']>(log: Ev[], k: K) => log.filter((e): e is Extract<Ev, { k: K }> => e.k === k);
-const give = (status: 'burn' | 'frost' | 'hex' | 'ward' | 'power' | 'thorns', n: number, to: 'me' | 'foe' | 'foes' = 'foe'): Effect => ({ do: 'give', status, n, to });
-const hit = (n: number, times?: number): Effect => ({ do: 'hit', n, to: 'foe', ...(times ? { times } : {}) });
+const give = (status: 'burn' | 'frost' | 'hex' | 'ward' | 'power' | 'thorns', n: number, to: 'me' | 'foe' = 'foe'): Effect => ({ do: 'give', status, n, to });
+const hit = (n: number, times?: number): Effect => ({ do: 'hit', n, ...(times ? { times } : {}) });
+const of = <K extends Ev['k']>(log: readonly Ev[], k: K) => log.filter((e): e is Extract<Ev, { k: K }> => e.k === k);
+const cast = (slot: number): Action => ({ do: 'cast', slot }), end = (guard?: GuardId): Action => ({ do: 'end', ...(guard ? { guard } : {}) });
 
-describe('statuses', () => {
-  test('burn bites at the start of a turn, ignores ward, and drops by 1', () => {
-    const log = run({ spells: [[give('burn', 3)]], speed: 11 }, { lines: [p({ on: 'start' }, [give('ward', 9, 'me')])], speed: 10 });
-    expect(of(log, 'hit').filter((e) => e.by.kind === 'burn').slice(0, 3).map((e) => [e.n, e.soaked])).toEqual([[3, 0], [2, 0], [1, 0]]);
+/** A duel where `mine` always goes first, with a helper that plays actions and returns only what they caused. */
+function table(mine: Opt = {}, theirs: Opt = {}) {
+  let seed = 1;
+  while (begin([side(), side()], seed).duel.turn !== 0) seed++;
+  const sides = [side(mine), side(theirs)] as const, { duel, log } = begin(sides, seed);
+  return { sides, d: duel, opening: log, go: (...as: Action[]): Ev[] => as.flatMap((a) => { expect(legal(sides, duel, a), JSON.stringify(a)).toBe(true); return act(sides, duel, a); }) };
+}
+const hits = (log: readonly Ev[], to: Side) => of(log, 'hit').filter((e) => e.to === to).map((e) => e.n);
+
+describe('taking turns', () => {
+  test('you may cast as many spells as you can pay for, but each only once a turn', () => {
+    const t = table({ costs: [1, 3, 6] });
+    expect(t.d.f[0].magic).toBe(14);
+    t.go(cast(0), cast(1), cast(2));
+    expect(t.d.f[0].magic).toBe(4);
+    expect(blocked(t.sides, t.d, 0)).toBe('used');
+    expect(act(t.sides, t.d, cast(0))).toEqual([]);
+    t.go(end(), end());
+    expect(t.d.f[0].magic).toBe(8);
+    expect(blocked(t.sides, t.d, 0)).toBe(null);
   });
-  test('ward soaks a hit before health', () => {
-    const log = run({ spells: [[hit(6)]] }, { lines: [p({ on: 'start' }, [give('ward', 4, 'me')])] });
-    expect(of(log, 'hit')[0]).toMatchObject({ to: 2, soaked: 4, n: 2, hp: 98 });
+  test('magic you do not have cannot be spent, and none is held past the brim', () => {
+    const t = table({ costs: [15], hold: 14 });
+    expect(blocked(t.sides, t.d, 0)).toBe('magic');
+    t.go(end(), end());
+    expect(t.d.f[0].magic).toBe(14);
   });
-  test('hex raises every hit and fades by 1 a turn', () => {
-    const log = run({ spells: [[give('hex', 3), hit(1, 2)]] });
-    expect(of(log, 'hit').slice(0, 2).map((e) => e.n)).toEqual([4, 4]);
-    expect(of(log, 'fade').find((e) => e.status === 'hex')!.total).toBe(2);
+  test('whoever goes second begins with a little more magic', () => {
+    const t = table();
+    expect(t.d.f[1].magic).toBe(10 + RULES.second);
   });
-  test('power raises each hit of the next hitting spell, then is spent', () => {
-    const log = run({ spells: [[give('power', 2, 'me')], [], [hit(1, 3)]] });
-    expect(of(log, 'hit').slice(0, 4).map((e) => e.n)).toEqual([3, 3, 3, 3]);
-    expect(of(log, 'fade').find((e) => e.status === 'power')).toMatchObject({ to: 0, total: 0 });
+  test('the pet acts when its owner ends a turn, and its trick needs a rest', () => {
+    const t = table({ pet: [hit(3)], trick: [hit(7)] });
+    expect(hits(t.go({ do: 'trick' }), 1)).toEqual([7]);
+    expect(legal(t.sides, t.d, { do: 'trick' })).toBe(false);
+    expect(hits(t.go(end()), 1)).toEqual([3]);
+    t.go(end(), end(), end());
+    expect(legal(t.sides, t.d, { do: 'trick' })).toBe(false);
+    t.go(end(), end());
+    expect(legal(t.sides, t.d, { do: 'trick' })).toBe(true);
   });
-  test('thorns answer the striker, but not reactions', () => {
-    const thorny: Opt = { lines: [p({ on: 'start' }, [give('thorns', 2, 'me')])] };
-    expect(of(run({ spells: [[hit(1, 2)]] }, thorny), 'hit').slice(0, 4).map((e) => [e.to, e.by.kind])).toEqual([[2, 'spell'], [0, 'thorns'], [2, 'spell'], [0, 'thorns']]);
-    expect(of(run({ lines: [p({ on: 'cast', who: 'me' }, [hit(1)])] }, thorny), 'hit').some((e) => e.by.kind === 'thorns')).toBe(false);
-  });
-  test('five frost freezes, a frozen wizard loses one turn, and the next freeze is harder', () => {
-    const log = run({ spells: [[give('frost', 5)], [give('frost', 5)], [give('frost', 5)]], speed: 12 }, { speed: 5 });
-    expect(log.filter((e) => e.k === 'freeze' || (e.k === 'give' && e.status === 'frost') || e.k === 'skip').slice(0, 5).map((e) => e.k)).toEqual(['give', 'freeze', 'give', 'skip', 'give']);
-    expect(of(log, 'freeze')[1]!.total).toBe(15 - 2 * RULES.freezeAt - RULES.freezeStep);
+  test('nonsense is refused and changes nothing', () => {
+    const t = table(), before = JSON.stringify(t.d);
+    for (const a of [cast(9), cast(-1), cast(0.5)]) expect(act(t.sides, t.d, a)).toEqual([]);
+    expect(JSON.stringify(t.d)).toBe(before);
   });
 });
 
-describe('spells and pets', () => {
-  test('the book is read in order, over and over', () => {
-    expect(of(run({}), 'cast').filter((e) => e.u === 0).slice(0, 5).map((e) => e.slot)).toEqual([0, 1, 2, 0, 1]);
+describe('statuses', () => {
+  test('burn bites at the start of a turn, ignores ward, and drops by 1', () => {
+    const t = table({ spells: [[give('burn', 3)]] }, { spells: [[give('ward', 40, 'me')]] });
+    const one = t.go(cast(0), end());
+    expect(hits(one, 1)).toEqual([3]);
+    const two = t.go(cast(0), end(), end());
+    expect(of(two, 'hit').map((e) => [e.n, e.soaked])).toEqual([[2, 0]]);
+    expect(t.d.f[1].st.burn).toBe(1);
   });
-  test('"previous" repeats the spell before it in the book', () => {
-    expect(of(run({ spells: [[hit(1)], [{ do: 'previous' }], []] }), 'cast').filter((e) => e.u === 0).slice(0, 4).map((e) => [e.slot, e.again])).toEqual([[0, false], [1, false], [0, true], [2, false]]);
+  test('ward soaks a hit before health, and halves on its owner\'s turn', () => {
+    const t = table({ spells: [[hit(6)]] }, { spells: [[give('ward', 9, 'me')]] });
+    t.go(end(), cast(0), end());
+    expect(of(t.go(cast(0)), 'hit')[0]).toMatchObject({ to: 1, soaked: 6, n: 0, ward: 3 });
+    t.go(end());
+    expect(t.d.f[1].st.ward).toBe(1);
   });
-  test('"repeat" happens again without counting as another cast', () => {
-    const log = run({ spells: [[hit(1)], [hit(1)], [hit(1)]], lines: [p({ on: 'cast', who: 'me' }, [{ do: 'repeat' }])] });
-    expect(of(log, 'cast').filter((e) => e.u === 0).slice(0, 4).map((e) => [e.slot, e.again])).toEqual([[0, false], [0, true], [1, false], [1, true]]);
+  test('hex raises every spell hit and halves every turn', () => {
+    const t = table({ spells: [[give('hex', 5)], [hit(1, 2)]], trick: [hit(1)] });
+    expect(hits(t.go(cast(0), cast(1), { do: 'trick' }), 1)).toEqual([6, 6, 1]);
+    t.go(end());
+    expect(t.d.f[1].st.hex).toBe(2);
   });
-  test('a given turn happens at once and cannot give another', () => {
-    const log = run({ spells: [[{ do: 'act', to: 'pet', times: 2 }]], petLines: [p({ on: 'cast', who: 'pet' }, [{ do: 'act', to: 'pet' }])] });
-    expect(of(log, 'turn').slice(0, 4).map((e) => e.given)).toEqual([false, true, true, false]);
+  test('power raises each hit of the next hitting spell, then is spent', () => {
+    const t = table({ spells: [[give('power', 2, 'me')], [give('ward', 1, 'me')], [hit(1, 3)], [hit(1)]] });
+    expect(hits(t.go(cast(0), cast(1), cast(2), cast(3)), 1)).toEqual([3, 3, 3, 1]);
   });
-  test('a pet that falls stops acting and its own magic stops, but the duel goes on', () => {
-    const log = run({ spells: [[{ do: 'hit', n: 99, to: 'foePet' }]] }, { petSpeed: 9, petLines: [p({ on: 'cast', who: 'me' }, [give('ward', 1, 'me')])] });
-    const fall = log.findIndex((e) => e.k === 'fall');
-    expect(log[fall]).toMatchObject({ u: 3 });
-    expect(log.slice(fall).some((e) => (e.k === 'act' && e.u === 3) || e.k === 'proc')).toBe(false);
-    expect(log.slice(fall).some((e) => e.k === 'cast')).toBe(true);
+  test('thorns answer spells, once for every hit, but not pets or reactions', () => {
+    const t = table({ spells: [[], [hit(1, 2)]], trick: [hit(1)], lines: [p({ on: 'cast', who: 'me' }, [hit(1)])] }, { lines: [p({ on: 'start' }, [give('thorns', 2, 'me')])] });
+    expect(of(t.go(cast(1), { do: 'trick' }), 'hit').filter((e) => e.by.kind === 'thorns').map((e) => [e.to, e.n])).toEqual([[0, 2], [0, 2]]);
   });
-  test('heal stops at full health; cleanse clears bad statuses; spending empties a status', () => {
-    for (const e of of(run({ spells: [[{ do: 'heal', n: 50, to: 'me' }]] }, { spells: [[hit(4)]], speed: 15 }), 'heal')) expect(e.hp).toBeLessThanOrEqual(100);
-    expect(of(run({ spells: [[give('hex', 9)]] }, { spells: [[{ do: 'cleanse', to: 'me' }]] }), 'fade').some((e) => e.status === 'hex' && e.total === 0)).toBe(true);
-    const spend = run({ spells: [[give('burn', 4), { do: 'hit', n: 1, to: 'foe', per: { status: 'burn', on: 'target', n: 2, spend: true } }, hit(1)]] });
-    expect(of(spend, 'hit').slice(0, 2).map((e) => e.n)).toEqual([9, 1]);
+  test('five frost freezes: half the magic and a single spell next turn, and the next freeze is harder', () => {
+    const t = table({ spells: [[give('frost', 5)]] }, { flow: 4 });
+    const before = t.d.f[1].magic, log = t.go(cast(0), end());
+    expect(of(log, 'freeze')).toHaveLength(1);
+    expect(t.d.f[1].magic).toBe(before + 2);
+    t.go(cast(0));
+    expect(blocked(t.sides, t.d, 1)).toBe('frozen');
+    expect(of(t.go(end()), 'thaw')).toHaveLength(1);
+    expect(of(t.go(cast(0)), 'freeze')).toHaveLength(0);
+    expect(t.d.f[1].freezeAt).toBe(RULES.freezeAt + RULES.freezeStep);
   });
-  test('"every Nth" counts', () => {
-    const log = run({ lines: [p({ on: 'cast', who: 'me' }, [give('ward', 1, 'me')], 3)] });
-    expect(of(log, 'proc').length).toBe(Math.floor(of(log, 'cast').filter((e) => e.u === 0).length / 3));
+});
+
+describe('hidden guards', () => {
+  test('a guard costs magic, lasts one turn of theirs, and is hidden from them', () => {
+    const t = table();
+    t.go(end('door'));
+    expect(t.d.f[0].magic).toBe(14 - RULES.guardCost);
+    expect(seenBy(t.d, 1).f[0].guard).toBe('unknown');
+    expect(seenBy(t.d, 0).f[0].guard).toBe('door');
+    expect(JSON.stringify(of(t.go(end()), 'guard'))).not.toContain('door');
+    expect(t.d.f[0].guard).toBe(null);
+  });
+  test('a door halves spell damage all turn, and nothing else', () => {
+    const t = table({}, { spells: [[hit(10)], [hit(7)]], trick: [hit(10)] });
+    t.go(end('door'));
+    const log = t.go(cast(0), cast(1), { do: 'trick' });
+    expect(hits(log, 0)).toEqual([5, 3, 10]);
+    expect(of(log, 'spring')).toHaveLength(1);
+  });
+  test('a mirror returns an expensive spell to its owner, and ignores cheap ones', () => {
+    const t = table({}, { spells: [[hit(10)], [hit(30)]], costs: [1, 6] });
+    t.go(end('mirror'));
+    const log = t.go(cast(0), cast(1));
+    expect(hits(log, 0)).toEqual([10]);
+    expect(hits(log, 1)).toEqual([30]);
+  });
+  test('a snare stops the second spell and takes the magic spent on it', () => {
+    const t = table({}, { spells: [[hit(1)], [hit(50)], [hit(2)]], costs: [1, 3, 1] });
+    t.go(end('snare'));
+    const had = t.d.f[0].magic;
+    expect(hits(t.go(cast(0), cast(1), cast(2)), 0)).toEqual([1, 2]);
+    expect(t.d.f[0].magic).toBe(had + 3);
+  });
+  test('some magic rips a guard away before it springs', () => {
+    const t = table({}, { spells: [[{ do: 'unguard' }, hit(10)]] });
+    t.go(end('door'));
+    const log = t.go(cast(0));
+    expect(of(log, 'unguard')).toHaveLength(1);
+    expect(hits(log, 0)).toEqual([10]);
+  });
+});
+
+describe('spells that do odd things', () => {
+  test('per-status hits count the status, and can use it up', () => {
+    const t = table({ spells: [[give('burn', 4)], [{ do: 'hit', n: 2, per: { status: 'burn', on: 'foe', n: 3, spend: true } }]] });
+    expect(hits(t.go(cast(0), cast(1)), 1)).toEqual([14]);
+    expect(t.d.f[1].st.burn).toBe(0);
+  });
+  test('encore repeats the spell before it, and never itself', () => {
+    const t = table({ spells: [[{ do: 'previous' }], [hit(5)], [{ do: 'previous' }]] });
+    expect(hits(t.go(cast(0), cast(1), cast(2)), 1)).toEqual([5, 5]);
+  });
+  test('healing stops at full, cleansing clears, draining only takes what is there, and paying never kills', () => {
+    const t = table({ spells: [[{ do: 'heal', n: 50 }], [{ do: 'drain', n: 99 }], [{ do: 'pay', n: 500 }], [{ do: 'cleanse' }]], lines: [p({ on: 'start' }, [])] }, { spells: [[give('hex', 4), give('burn', 4)]] });
+    expect(of(t.go(cast(0)), 'heal')).toEqual([]);
+    t.go(cast(1));
+    expect(t.d.f[1].magic).toBe(0);
+    t.go(cast(2));
+    expect(t.d.f[0].hp).toBe(1);
+    t.d.f[0].hp = 50;
+    t.go(end());
+    t.d.f[1].magic = 1;
+    t.go(cast(0), end(), cast(3));
+    expect([t.d.f[0].st.burn, t.d.f[0].st.hex]).toEqual([0, 0]);
+  });
+});
+
+describe('reactions', () => {
+  test('a reaction can wait for every 2nd time, and any one line answers only so often a turn', () => {
+    const t = table({ spells: Array.from({ length: 9 }, () => []), costs: Array(9).fill(1) as number[], lines: [p({ on: 'cast', who: 'me' }, [hit(1)]), p({ on: 'cast', who: 'me' }, [hit(2)], 2)] });
+    const log = t.go(...[0, 1, 2, 3, 4, 5].map(cast));
+    expect(hits(log, 1).filter((n) => n === 1)).toHaveLength(RULES.echoes);
+    expect(hits(log, 1).filter((n) => n === 2)).toHaveLength(Math.min(3, RULES.echoes));
+  });
+  test('two lines that feed each other forever still stop', () => {
+    const t = table({ spells: [[give('burn', 1)]], lines: [p({ on: 'gain', who: 'foe', status: 'burn' }, [give('hex', 1)]), p({ on: 'gain', who: 'foe', status: 'hex' }, [give('burn', 1)])] });
+    expect(of(t.go(cast(0)), 'proc').length).toBeLessThanOrEqual(RULES.echoes * 2);
+  });
+  test('combos count reactions in a row and start over each turn', () => {
+    const t = table({ lines: [p({ on: 'cast', who: 'me' }, [give('ward', 1, 'me')])] });
+    expect(of(t.go(cast(0), cast(1)), 'proc').map((e) => e.combo)).toEqual([1, 2]);
+    t.go(end(), end());
+    expect(of(t.go(cast(0)), 'proc').map((e) => e.combo)).toEqual([1]);
+  });
+  test('a pet acting sets off lines about pets, not lines about casting', () => {
+    const t = table({ petLines: [p({ on: 'cast', who: 'pet' }, [hit(4)]), p({ on: 'cast', who: 'me' }, [hit(9)])] });
+    expect(hits(t.go(end()), 1)).toEqual([4]);
   });
 });
 
 describe('bent rules', () => {
-  test('stay: gets up once', () => {
-    const log = run({ spells: [[hit(200)], [hit(200)]] }, { lines: [b('stay')] });
-    expect(of(log, 'stay')).toHaveLength(1);
-    expect(of(log, 'end')[0]!.winner).toBe(0);
+  test('stay: falls only the second time', () => {
+    const t = table({ spells: [[hit(999)], [hit(999)]] }, { lines: [b('stay')] });
+    expect(of(t.go(cast(0)), 'stay')[0]!.hp).toBe(RULES.stay);
+    expect(t.d.winner).toBe(null);
+    t.go(cast(1));
+    expect(t.d.winner).toBe(0);
   });
-  test('slowburn: burn fades every other turn', () => {
-    const log = run({ spells: [[give('burn', 3)], [], []], speed: 11, lines: [b('slowburn')] }, { speed: 40 });
-    expect(of(log, 'hit').filter((e) => e.by.kind === 'burn').slice(0, 4).map((e) => e.n)).toEqual([3, 3, 2, 2]);
+  test('doubled: a cheap opening spell happens twice', () => {
+    const t = table({ spells: [[hit(5)], [hit(5)]], lines: [b('doubled')] });
+    expect(hits(t.go(cast(0), cast(1)), 1)).toEqual([5, 5, 5]);
   });
-  test('backwards: reads the book in reverse and goes first', () => {
-    const log = run({ speed: 1, lines: [b('backwards')] });
-    expect(of(log, 'turn')[0]).toMatchObject({ u: 0, given: true });
-    expect(of(log, 'cast').filter((e) => e.u === 0).slice(0, 3).map((e) => e.slot)).toEqual([2, 1, 0]);
-  });
-  test('doubled: the first spell happens twice', () => {
-    expect(of(run({ lines: [b('doubled')] }), 'cast').filter((e) => e.u === 0).slice(0, 5).map((e) => e.slot)).toEqual([0, 0, 1, 2, 0]);
+  test('slowburn: burn lasts twice as long', () => {
+    const t = table({ spells: [[give('burn', 2)]], lines: [b('slowburn')] });
+    t.go(cast(0), end());
+    expect(t.d.f[1].st.burn).toBe(2);
+    t.go(end(), end());
+    expect(t.d.f[1].st.burn).toBe(1);
   });
   test('deepcold: always freezes at 4', () => {
-    const log = run({ spells: [[give('frost', 4)], [give('frost', 4)], [give('frost', 4)]], speed: 10, lines: [b('deepcold')] }, { speed: 10 });
-    expect(of(log, 'freeze').slice(0, 3).map((e) => e.total)).toEqual([0, 0, 0]);
+    const t = table({ spells: [[give('frost', 4)]], lines: [b('deepcold')] });
+    for (let i = 0; i < 3; i++) { expect(of(t.go(cast(0)), 'freeze')).toHaveLength(1); t.go(end(), end()); }
   });
-  test('heldpower: keeps half', () => {
-    const log = run({ spells: [[give('power', 4, 'me'), hit(1)]], lines: [b('heldpower')] });
-    expect(of(log, 'fade').find((e) => e.status === 'power')!.total).toBe(2);
+  test('heldpower: half the power stays', () => {
+    const t = table({ spells: [[give('power', 6, 'me')], [hit(1)]], lines: [b('heldpower')] });
+    t.go(cast(0), cast(1));
+    expect(t.d.f[0].st.power).toBe(3);
+  });
+  test('freeguard and overflow: cheaper guards, and spilled magic becomes ward', () => {
+    const t = table({ lines: [b('freeguard'), b('overflow')], hold: 12 });
+    expect(t.d.f[0].magic).toBe(12);
+    expect(t.d.f[0].st.ward).toBe(2 * 4);
+    t.go(end('door'));
+    expect(t.d.f[0].magic).toBe(12 - RULES.guardCost + 1);
   });
 });
 
-describe('guarantees', () => {
-  test('a runaway loop is capped', () => {
-    const loop = (st: 'burn' | 'hex'): Line => p({ on: 'gain', who: 'foe', status: ['burn', 'hex'] }, [give(st, 1)]);
-    const log = run({ spells: [[give('burn', 1)]], lines: [loop('hex'), loop('burn'), loop('hex')] });
-    expect(Math.max(...of(log, 'proc').map((e) => e.combo))).toBe(3 * RULES.echoes);
+describe('growing without end', () => {
+  test('strength scales damage, ward and healing, and wear carries over', () => {
+    const t = table({ spells: [[hit(10)], [give('ward', 10, 'me')]], might: 350 }, { hp: 500, worn: 500 });
+    expect(t.d.f[1].hp).toBe(250);
+    expect(hits(t.go(cast(0), cast(1)), 1)).toEqual([35]);
+    expect(t.d.f[0].st.ward).toBe(35);
   });
-  test('two wizards who do nothing still finish', () => {
-    const r = duel([side(), side()], 3);
-    expect(r.log.at(-1)!.k).toBe('end');
-    expect(r.turns).toBeLessThan(80);
-  });
-  test('same loadouts and seed, same fight; every random fight ends; neither side has an edge', () => {
-    const r = rng(99);
-    let first = 0;
-    const same = (x: Result, y: Result) => expect(x).toEqual(y);
-    for (let i = 0; i < 4000; i++) {
-      const pair: [Loadout, Loadout] = [build(randomGene(r)), build(randomGene(r))];
-      const f = duel(pair, i);
-      if (i < 200) same(duel(pair, i), f);
-      first += Number(f.winner === 0);
-      expect(f.turns).toBeLessThan(120);
-      expect(f.hp[f.winner * 2]).toBeGreaterThan(0);
-      expect(f.hp[(1 - f.winner) * 2]).toBe(0);
+  test('an equal duel plays out the same at any strength', () => {
+    const r = rng(8);
+    for (let i = 0; i < 10; i++) {
+      const s = [randomLoadout(r), randomLoadout(r)] as const, big = s.map((l) => ({ ...l, might: 1e6, vigor: 1e6 })) as unknown as readonly [Loadout, Loadout];
+      const a = autoplay(s, i, [{ wits: 100, nerve: 0 }, { wits: 100, nerve: 0 }]), z = replay(big, i, a.moves);
+      const share = (d: Duel) => d.f.map((f) => Math.round((f.hp / f.max) * 20) / 20);
+      share(z.duel).forEach((x, k) => expect(Math.abs(x - share(a.duel)[k]!)).toBeLessThanOrEqual(0.21));
     }
-    expect(Math.abs(first / 4000 - 0.5)).toBeLessThan(0.03);
   });
 });
 
-describe('content tells the truth', () => {
-  const nums = (effects: readonly Effect[], every?: number) => [...effects.flatMap((e) => ['n' in e ? e.n : 0, 'times' in e ? e.times ?? 0 : 0, 'per' in e && e.per ? e.per.n : 0]), every ?? 0].filter((n) => n > 0);
-  const check = (text: string, list: number[]) => { for (const n of list) expect(text).toMatch(new RegExp(`(^|\\D)${n}(\\D|$)`)); for (const m of text.matchAll(/\{(\w+)\}/g)) expect(['burn', 'frost', 'hex', 'ward', 'power', 'thorns']).toContain(m[1]); };
-  test('every number in the rules is in the text', () => {
-    for (const s of Object.values(SPELLS)) check(s.text, nums(s.effects));
-    for (const s of Object.values(SPECIES)) check(s.act.text, nums(s.act.effects));
-    const lines = [...Object.values(NATURES).map((n) => n.line), ...RIVALS.flatMap((v) => [...v.loadout.wand.lines, ...v.loadout.pet.lines])];
-    for (let i = 0; i < 500; i++) lines.push(...wandFrom(i, 'strange').lines, ...petFrom(i, 'plain').lines);
-    for (const l of lines) if (l.passive) check(l.text, nums(l.passive.effects, l.passive.every).filter((n) => !(l.passive!.effects[0]!.do === 'act' && n === 1)));
-    expect(NATURES.grave!.text).toContain(String(RULES.stay));
+describe('fair play', () => {
+  const styles = [{ wits: 70, nerve: 60 }, { wits: 30, nerve: 60 }] as const;
+  test('the same seed and moves always give the same duel, from any point', () => {
+    const r = rng(2);
+    for (let i = 0; i < 60; i++) {
+      const s = [randomLoadout(r), randomLoadout(r)] as const, a = autoplay(s, i, styles), z = replay(s, i, a.moves);
+      expect(z.duel).toEqual(a.duel);
+      expect(z.log).toEqual(a.log);
+      const half = Math.floor(a.moves.length / 2), part = replay(s, i, a.moves.slice(0, half)).duel, saved = JSON.parse(JSON.stringify(part)) as Duel;
+      for (const m of a.moves.slice(half)) act(s, saved, m);
+      expect(saved).toEqual(a.duel);
+    }
   });
-  test('wands and pets grow from their seed, and are as good as never alike', () => {
-    expect(wandFrom(123, 'plain')).toEqual(wandFrom(123, 'plain'));
-    expect(petFrom(123, 'plain')).toEqual(petFrom(123, 'plain'));
-    const seen = new Set(Array.from({ length: 2000 }, (_, i) => { const w = wandFrom(i * 7919, 'plain'); return w.lines.map((l) => l.text).join() + w.stem + w.name + w.story; }));
-    expect(seen.size).toBe(2000);
+  test('every duel ends, whoever plays it, and health and magic stay in bounds', () => {
+    const r = rng(11);
+    for (let i = 0; i < 400; i++) {
+      const { duel, log } = autoplay([randomLoadout(r), randomLoadout(r)], i, styles);
+      expect(duel.winner).not.toBe(null);
+      expect(log.at(-1)!.k).toBe('end');
+      expect(duel.n).toBeLessThan(60);
+      for (const f of duel.f) { expect(f.hp).toBeGreaterThanOrEqual(0); expect(f.hp).toBeLessThanOrEqual(f.max); expect(f.magic).toBeGreaterThanOrEqual(0); expect(f.magic).toBeLessThanOrEqual(f.hold); }
+    }
   });
-  test('every flame and twist can be found, and a singular wand always turns up in time', () => {
-    const r = rng(1), flames = new Set<string>(), twists = new Set<string>();
-    for (let i = 0; i < 800; i++) { const w = wandFrom(r(), 'singular'); flames.add(w.parts.flame.id); twists.add(w.parts.twist!.bend); }
-    expect(flames.size).toBe(FLAMES.length);
-    expect(twists.size).toBe(TWISTS.length);
-    expect(rollRarity(() => 99, 20)).toBe('singular');
+  test('two wizards who only pass are still finished off by the Dark', () => {
+    const t = table();
+    let n = 0;
+    while (t.d.winner === null) { t.go(end()); expect(++n).toBeLessThan(60); }
   });
-  test('rivals teach every spell the player does not start with, once', () => {
-    expect([...FIRST_SPELLS, ...RIVALS.map((v) => v.teaches)].sort()).toEqual(Object.keys(SPELLS).sort());
+  test('a bot only makes legal moves, and cannot tell which guard it is facing', () => {
+    const r = rng(21);
+    for (let i = 0; i < 40; i++) {
+      const s = [randomLoadout(r), randomLoadout(r)] as const, { duel } = begin(s, i);
+      for (let k = 0; k < 12 && duel.winner === null; k++) {
+        const me = duel.turn, picks = (['door', 'mirror', 'snare'] as const).map((g) => { const d = copy(duel); if (d.f[me ? 0 : 1].guard) d.f[me ? 0 : 1].guard = g; return JSON.stringify(choose(s, seenBy(d, me), { wits: 100, nerve: 50 }, rng(i * 100 + k))); });
+        expect(new Set(picks).size).toBe(1);
+        const a = JSON.parse(picks[0]!) as Action;
+        expect(legal(s, duel, a)).toBe(true);
+        act(s, duel, a);
+      }
+    }
+  });
+  test('thinking helps: a sharp bot beats a muddled one, and going first is worth little', () => {
+    const r = rng(5);
+    let sharp = 0, first = 0;
+    const n = 500;
+    for (let i = 0; i < n; i++) {
+      const s = [randomLoadout(r), randomLoadout(r)] as const;
+      sharp += Number(autoplay(s, i, [{ wits: 100, nerve: 40 }, { wits: 0, nerve: 10 }]).duel.winner === 0);
+      const even = autoplay(s, i, [{ wits: 80, nerve: 40 }, { wits: 80, nerve: 40 }]);
+      first += Number(of(even.log, 'turn')[0]!.s === even.duel.winner);
+    }
+    expect(sharp / n).toBeGreaterThan(0.55);
+    expect(first / n).toBeGreaterThan(0.42); expect(first / n).toBeLessThan(0.58);
   });
 });

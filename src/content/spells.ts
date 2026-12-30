@@ -20,7 +20,7 @@ const list: School[] = [
     ['briar', 'Briar Manners', 3, 'Gain 10 {ward} and 3 {thorns}.', 'Do come in. Mind the everything.', [give('ward', 10), give('thorns', 3)]],
     ['gate', 'Drop the Gate', 6, 'Hit for 38, plus 1 for each {ward} you have.', 'The castle has been wanting to do this all evening.', [{ do: 'hit', n: 38, per: { status: 'ward', on: 'me', n: 1 } }]]),
   school('ink', 'Ink', 'Finds extra magic, and says everything twice.',
-    ['dip', 'Borrowed Ink', 0, 'Lose 16 health and gain 2 {magic}.', 'You will give it back. You have always meant to.', [{ do: 'pay', n: 16 }, { do: 'magic', n: 2 }]],
+    ['dip', 'Borrowed Ink', 0, 'Lose 18 health and gain 2 {magic}.', 'You will give it back. You have always meant to.', [{ do: 'pay', n: 18 }, { do: 'magic', n: 2 }]],
     ['encore', 'Encore', 4, 'The spell you cast before this one, this turn, happens again.', 'Nobody asked for one. That has never stopped it.', [{ do: 'previous' }]],
     ['grievances', 'Five Small Grievances', 6, 'Hit 5 times, for 6 each.', 'None of them matter. All of them count.', [hit(6, 5)]]),
   school('moth', 'Moth', 'Stacks Hex, so every hit hurts more.',

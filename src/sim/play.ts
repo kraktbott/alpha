@@ -14,9 +14,9 @@ export function autoplay(sides: readonly [Loadout, Loadout], seed: number, style
   }
   return { duel, log, moves };
 }
-/** Rebuilds a duel from its seed and moves. This is how an interrupted duel resumes, and how a live one will be checked. */
-export function replay(sides: readonly [Loadout, Loadout], seed: number, moves: readonly Action[]): Duel {
-  const { duel } = begin(sides, seed);
-  for (const m of moves) act(sides, duel, m);
-  return duel;
+/** Rebuilds a duel from its seed and moves: where it stands, everything that happened, and who made each move. This is how an interrupted duel resumes, and how a live one will be checked. */
+export function replay(sides: readonly [Loadout, Loadout], seed: number, moves: readonly Action[]): { duel: Duel; log: Ev[]; by: Side[] } {
+  const { duel, log } = begin(sides, seed), by: Side[] = [];
+  for (const m of moves) { by.push(duel.turn); log.push(...act(sides, duel, m)); }
+  return { duel, log, by };
 }

@@ -177,7 +177,7 @@ class Step {
         if (prev !== undefined) this.spell(side, prev, true);
         return;
       }
-      case 'unguard': if (foe.guard) { this.log.push({ k: 'unguard', s: foeSide, guard: foe.guard === 'unknown' ? null : foe.guard }); foe.guard = null; } return;
+      case 'unguard': if (foe.guard) { this.log.push({ k: 'unguard', s: foeSide, guard: foe.guard === 'unknown' ? null : foe.guard }); foe.guard = null; this.halved = false; } return;
     }
   }
 
@@ -248,12 +248,14 @@ class Step {
 
   startTurn(s: Side): void {
     const { d } = this, me = d.f[s];
-    d.turn = s; d.n++; d.combo = 0; d.used = [];
+    d.turn = s; d.n++; d.combo = 0; d.used.fill(0);
     me.cast = [];
     // Your own guard has done its job, whether or not it sprang.
     me.guard = null; d.doorShown = false;
     if (me.rest > 0) me.rest--;
     this.log.push({ k: 'turn', s, n: d.n, magic: me.magic });
+    // Hex and Ward both lose half, so neither can be piled up forever.
+    for (const x of ['hex', 'ward'] as const) this.fade(s, x, Math.floor(me.st[x] / 2));
     this.gainMagic(s, me.frozen ? Math.floor(me.flow / 2) : me.flow, null);
     if (d.n > RULES.darkAt) {
       const n = d.n - RULES.darkAt;
@@ -265,8 +267,6 @@ class Step {
       if (!this.bend(other(s), 'slowburn') || ++me.burnTurns % 2 === 0) this.fade(s, 'burn', n - 1);
       this.hurt(s, scaled(n, d.f[other(s)].might), { kind: 'burn' });
     }
-    // Hex and Ward both lose half, so neither can be piled up forever.
-    if (!this.over()) for (const x of ['hex', 'ward'] as const) this.fade(s, x, Math.floor(me.st[x] / 2));
     this.settle();
   }
 
@@ -300,11 +300,18 @@ function fighter(l: Loadout): Fighter {
   };
 }
 
-export function begin(sides: readonly [Loadout, Loadout], seed: number): { duel: Duel; log: Ev[] } {
+/** Both wizards in place, before anything has happened. */
+export function lineup(sides: readonly [Loadout, Loadout], seed: number): Duel {
   const r = rng(seed), first = pick(r, 2) as Side;
   const duel: Duel = { f: [fighter(sides[0]), fighter(sides[1])], turn: first, n: 0, combo: 0, winner: null, seed, seen: [], used: [], doorShown: false };
+  const watchers = watchersOf(sides[0], 0).length + watchersOf(sides[1], 1).length;
+  duel.seen = Array<number>(watchers).fill(0); duel.used = [...duel.seen];
   const late = duel.f[other(first)];
   late.magic = Math.min(late.hold, late.magic + RULES.second);
+  return duel;
+}
+export function begin(sides: readonly [Loadout, Loadout], seed: number): { duel: Duel; log: Ev[] } {
+  const duel = lineup(sides, seed), first = duel.turn;
   const step = new Step(sides, duel);
   step.happen('start', first);
   step.settle();

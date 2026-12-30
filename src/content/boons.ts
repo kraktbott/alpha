@@ -35,7 +35,7 @@ export function rollBoons(r: Rng, won: number, worn: number): Boon[] {
   if (worn < 600 && pick(r, 100) < 60) add({ id: 'rest' });
   while (out.length < 3) {
     const n = pick(r, 100);
-    if (n < 45) { if (out.filter((x) => x.id === 'charm').length < 2) add({ id: 'charm', charm: rollSpec(r, 18 + Math.min(20, won)), name: r() }); } else if (n < 60) add({ id: 'sharp' }); else if (n < 75) add({ id: 'tough' }); else if (n < 85) add({ id: 'both' }); else if (n < 95) add({ id: 'deep' }); else if (won >= 2) add({ id: 'spring' });
+    if (n < 45) { if (out.filter((x) => x.id === 'charm').length < 2) add({ id: 'charm', charm: rollSpec(r, 30 + Math.min(30, won)), name: r() }); } else if (n < 60) add({ id: 'sharp' }); else if (n < 75) add({ id: 'tough' }); else if (n < 85) add({ id: 'both' }); else if (n < 95) add({ id: 'deep' }); else if (won >= 2) add({ id: 'spring' });
   }
   return out;
 }

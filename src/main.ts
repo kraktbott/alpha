@@ -1,5 +1,5 @@
 import '@fontsource/jacquard-12/latin-400.css';
-import '@fontsource/pixelify-sans/latin-400.css';
+import '@fontsource/jersey-20/latin-400.css';
 import './style.css';
 import Phaser from 'phaser';
 import { probe, start } from './app';
@@ -14,7 +14,7 @@ document.body.dataset.build = __BUILD__;
 
 async function boot(): Promise<void> {
   // Give the pixel fonts a moment, but never hold the game back for them.
-  await Promise.race([Promise.all(['16px "Pixelify Sans"', '40px "Jacquard 12"', '16px "Digits"'].map((f) => document.fonts.load(f, 'Aa1'))), new Promise((r) => setTimeout(r, 1500))]).catch(() => undefined);
+  await Promise.race([Promise.all(['20px "Jersey 20"', '40px "Jacquard 12"'].map((f) => document.fonts.load(f, 'Aa1'))), new Promise((r) => setTimeout(r, 1500))]).catch(() => undefined);
   const d = measure(host);
   installFrames(d.px);
   const game = new Phaser.Game({

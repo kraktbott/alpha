@@ -4,8 +4,8 @@ import { act, begin, seenBy } from '../src/sim/duel';
 import { pick, rng } from '../src/sim/rng';
 import type { Side } from '../src/sim/types';
 import { ROOMS } from '../src/content/rooms';
-import { buy, costOf, duelSeed, floorOf, foeOf, luck, maxed, myLoadout, power, settle, startClimb, takeBoon } from '../src/state/climb';
-import { fresh, repair, rollPet, rollWand, save, use } from '../src/state/save';
+import { answer, buy, costOf, duelSeed, floorOf, foeOf, luck, maxed, myLoadout, power, settle, startClimb, takeBoon } from '../src/state/climb';
+import { fresh, newWand, repair, rollPet, rollWand, save, use } from '../src/state/save';
 
 const players = Number(process.argv[2] ?? 12), climbs = Number(process.argv[3] ?? 40), wits = Number(process.argv[4] ?? 70);
 const table: { start: number; end: number; won: number; power: number; turns: number }[][] = Array.from({ length: climbs }, () => []);
@@ -16,12 +16,12 @@ for (let i = 0; i < players; i++) {
   for (let n = 0; n < climbs; n++) {
     const c = startClimb(); let turns = 0, duels = 0;
     while (save.climb) {
-      const foe = foeOf(c), sides = [myLoadout(c), foe.loadout] as const, { duel } = begin(sides, duelSeed(c)), mine: boolean[] = [];
-      while (duel.winner === null) { const t: Side = duel.turn, a = choose(sides, seenBy(duel, t), t ? foe.style : { wits, nerve: 40 }, r); mine.push(t === 0); c.moves.push(a); act(sides, duel, a); }
+      const foe = foeOf(c), sides = [myLoadout(c), foe.loadout] as const, { duel } = begin(sides, duelSeed(c));
+      while (duel.winner === null) { const t: Side = duel.turn, a = t ? answer(c, foe, sides, duel) : choose(sides, seenBy(duel, t), { wits, nerve: 40 }, r); c.moves.push(a); act(sides, duel, a); }
       turns += duel.n; duels++;
-      if (!settle(c, foe, duel.winner === 0, duel.f[0].hp, duel.f[0].max, (k) => mine[k]!)) break;
+      if (!settle(c, foe)) break;
       if (c.stage === 'chest') {
-        if (pick(r, 2)) save.wands.push(rollWand(luck())); else save.pets.push(rollPet(luck()));
+        if (c.drop) save.wands.push(newWand(c.drop.seed, c.drop.rarity)); else if (pick(r, 2)) save.wands.push(rollWand(luck())); else save.pets.push(rollPet(luck()));
         const rank = { plain: 0, strange: 1, singular: 2 } as const;
         if (rank[save.wands.at(-1)!.rarity] > rank[save.wands[save.wand]!.rarity]) save.wand = save.wands.length - 1;
         if (rank[save.pets.at(-1)!.rarity] > rank[save.pets[save.pet]!.rarity]) save.pet = save.pets.length - 1;

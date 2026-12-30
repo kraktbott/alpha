@@ -2,10 +2,11 @@ import { charmLine, rollBoons, rollSpec, type Boon } from '../content/boons';
 import { foeAt, STEP, type Foe } from '../content/foes';
 import { RIVALS } from '../content/rivals';
 import { RESIDENT_BONUS, roomCost, ROOMS, type Room } from '../content/rooms';
-import { NATURES, SCHOOL_IDS, SCHOOLS, SPELLS } from '../content/spells';
+import { NATURES, SCHOOL_IDS, SCHOOLS } from '../content/spells';
 import { replay } from '../sim/play';
 import { pick, rng, seedFrom } from '../sim/rng';
-import type { Duel } from '../sim/duel';
+import { choose } from '../sim/bot';
+import { seenBy, type Duel } from '../sim/duel';
 import type { Action, Loadout } from '../sim/types';
 import { myPet, myWand, newSeed, save, type Climb, type OwnedPet, type OwnedWand } from './save';
 
@@ -57,7 +58,7 @@ export function myLoadout(c: Climb | null = save.climb): Loadout {
 export const startFloor = (): number => Math.max(1, 1 + Math.floor(Math.log(power() / 100) / Math.log(STEP)));
 export function startClimb(seed = newSeed()): Climb {
   save.climbs++;
-  return (save.climb = { seed, start: startFloor(), won: 0, worn: 1000, might: 100, vigor: 100, hold: 0, flow: 0, first: 0, charms: [], stage: 'ready', moves: [], offers: [], ends: 0 });
+  return (save.climb = { seed, start: startFloor(), won: 0, worn: 1000, might: 100, vigor: 100, hold: 0, flow: 0, first: 0, charms: [], stage: 'ready', moves: [], offers: [], drop: null, ends: 0 });
 }
 export const floorOf = (c: Climb): number => c.start + c.won;
 export const isBoss = (c: Climb): boolean => (c.won + 1) % BOSS_EVERY === 0;
@@ -71,31 +72,34 @@ export function foeOf(c: Climb): Foe {
 }
 export const duelSeed = (c: Climb): number => step(c, 'duel');
 /** The duel as it stands, rebuilt from the moves made so far. */
-export const resume = (c: Climb, foe: Foe): Duel => replay([myLoadout(c), foe.loadout], duelSeed(c), c.moves);
+export const resume = (c: Climb, foe: Foe) => { const sides = [myLoadout(c), foe.loadout] as const; return { sides, ...replay(sides, duelSeed(c), c.moves) }; };
+/** What a bot does next. It depends only on the duel so far, so closing the game never changes its mind. */
+export const answer = (c: Climb, foe: Foe, sides: readonly [Loadout, Loadout], d: Duel): Action => choose(sides, seenBy(d, d.turn), foe.style, rng(duelSeed(c) ^ Math.imul(c.moves.length + 1, 0x9e3779b1)));
 
 export interface Spoils { ends: number; xp: number; levels: number[]; learned: string[]; wand: { from: number; to: number; grew: string | null }; pet: { from: number; to: number }; movedIn: string | null }
 
 /** What a wand learns depends on what you have been casting with it. */
 const LEARNS: Record<string, string> = { candle: 'burn', frost: 'frost', moss: 'ward', ink: 'magic', moth: 'hex', burrow: 'power', grave: 'heal' };
 export const GROWS_EVERY = 4;
-function feed(moves: readonly Action[], own: OwnedWand, mine: (i: number) => boolean): void {
-  moves.forEach((m, i) => { if (m.do === 'cast' && mine(i)) { const s = save.schools[Math.floor(m.slot / 3)]!; own.fed[s] = (own.fed[s] ?? 0) + 1; } });
+function feed(moves: readonly Action[], by: readonly number[], own: OwnedWand): void {
+  moves.forEach((m, i) => { if (m.do === 'cast' && by[i] === 0) { const s = save.schools[Math.floor(m.slot / 3)]!; own.fed[s] = (own.fed[s] ?? 0) + 1; } });
 }
 function grow(own: OwnedWand, level: number): string | null {
   if (level % GROWS_EVERY !== 0 || own.grown.length >= 6) return null;
   const top = Object.entries(own.fed).sort((a, b) => b[1] - a[1])[0]?.[0] ?? save.schools[0];
-  const c = rollSpec(rng(own.seed ^ (level * 7919)), 14 + own.grown.length * 2, LEARNS[top]!);
+  const c = rollSpec(rng(own.seed ^ (level * 7919)), 30 + own.grown.length * 5, LEARNS[top]!);
   own.grown.push(c);
   // Start counting again, so a change of habits changes what it learns next.
   own.fed = {};
   return charmLine(c).text;
 }
 
-/** Settles a finished duel. `mine` says which of the climb's moves were the player's. */
-export function settle(c: Climb, foe: Foe, won: boolean, hpLeft: number, hpMax: number, mine: (i: number) => boolean): Spoils | null {
+/** Settles a finished duel: rewards, growth, and what comes next. */
+export function settle(c: Climb, foe: Foe): Spoils | null {
+  const { duel, by } = resume(c, foe), won = duel.winner === 0, { hp: hpLeft, max: hpMax } = duel.f[0];
   const own: OwnedWand = save.wands[save.wand]!, pet: OwnedPet = save.pets[save.pet]!, floor = floorOf(c);
   save.duels++; own.duels++;
-  feed(c.moves, own, mine);
+  feed(c.moves, by, own);
   c.moves = [];
   if (!won) { save.climb = null; return null; }
   save.wins++;
@@ -117,7 +121,9 @@ export function settle(c: Climb, foe: Foe, won: boolean, hpLeft: number, hpMax: 
   c.worn = Math.min(1000, Math.round(left + (1000 - left) * (0.4 + 0.04 * roomLevel('garden'))));
   c.won++;
   c.offers = rollBoons(rng(step(c, 'boon')), c.won, c.worn);
-  c.stage = foe.boss ? 'chest' : 'boon';
+  // Bosses guard a chest. Anyone else drops the very wand they fought with, now and then.
+  c.drop = !foe.boss && foe.prize && pick(rng(step(c, 'drop')), 100) < 9 + luck() / 2 ? foe.prize : null;
+  c.stage = foe.boss || c.drop ? 'chest' : 'boon';
   return { ends, xp, levels, learned, wand: { from: w0, to: w1, grew }, pet: { from: p0, to: p1 }, movedIn };
 }
 
@@ -134,4 +140,3 @@ export function takeBoon(c: Climb, b: Boon): void {
 }
 /** Better odds from the roost, in points out of 100. */
 export const luck = (): number => Math.min(20, roomLevel('roost'));
-export { SPELLS };

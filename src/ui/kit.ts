@@ -54,32 +54,37 @@ export function alive(draw: (beat: number) => Paint, scale = 1, label?: string):
   return c;
 }
 
-export const STATUS_NAME: Record<Status, string> = { burn: 'Burn', frost: 'Frost', hex: 'Hex', ward: 'Ward', power: 'Power', thorns: 'Thorns' };
-export const STATUS_HELP: Record<Status, string> = {
+/** Anything that has a mark: the six statuses, magic, and candle ends. */
+export type Word = Status | 'magic' | 'ends';
+export const WORD_NAME: Record<Word, string> = { magic: 'magic', ends: 'candle ends', burn: 'Burn', frost: 'Frost', hex: 'Hex', ward: 'Ward', power: 'Power', thorns: 'Thorns' };
+export const WORD_HELP: Record<Word, string> = {
   burn: 'hurts at the start of each turn, ignoring Ward, then drops by 1',
-  frost: 'at 5, you freeze and lose a turn. Each freeze makes the next one harder',
-  hex: 'every hit hurts 1 more for each. Drops by 1 each turn',
-  ward: 'soaks up damage before health does',
-  power: 'your next hitting spell gets this much stronger, on every hit',
-  thorns: 'whoever hits you takes this much back',
+  frost: 'at 5, you freeze: next turn you get half your magic and can cast only one spell. Each freeze makes the next one harder',
+  hex: 'every spell that hits you hurts more for each one. Halves every turn',
+  ward: 'soaks up damage before health does. Halves every turn',
+  power: 'your next hitting spell hits harder for each one, on every hit. Then it is spent',
+  thorns: 'whoever hits you with a spell takes this much back, for every hit',
+  magic: 'what spells cost. Some returns each turn, and what you do not spend you keep',
+  ends: 'buys rooms for the castle',
 };
-export const mark = (s: Status): HTMLElement => el('img', { class: 'mark', src: url('m' + s, () => drawMark(s)), alt: '' });
+export const mark = (s: Word): HTMLElement => el('img', { class: 'mark', src: url('m' + s, () => drawMark(s)), alt: '' });
 /** Rules text with {burn} and friends drawn as marks. */
 export function rich(text: string): HTMLElement {
   const n = el('span', {});
   for (const bit of text.split(/(\{\w+\})/)) {
     const m = /^\{(\w+)\}$/.exec(bit);
-    if (m) n.append(el('span', { class: `kw kw-${m[1]}` }, mark(m[1] as Status), STATUS_NAME[m[1] as Status])); else if (bit) n.append(bit);
+    if (m) n.append(el('span', { class: `kw kw-${m[1]}` }, mark(m[1] as Word), WORD_NAME[m[1] as Word])); else if (bit) n.append(bit);
   }
   return n;
 }
 /** Plain-language reminders for each status mentioned. */
 export function glossary(...texts: string[]): HTMLElement {
-  const seen = [...new Set(texts.join(' ').match(/\{\w+\}/g) ?? [])].map((s) => s.slice(1, -1) as Status);
-  return div('glossary', ...seen.map((s) => el('p', {}, el('span', { class: `kw kw-${s}` }, mark(s), STATUS_NAME[s]), ': ' + STATUS_HELP[s] + '.')));
+  const seen = [...new Set(texts.join(' ').match(/\{\w+\}/g) ?? [])].map((s) => s.slice(1, -1) as Word);
+  return div('glossary', ...seen.map((s) => el('p', {}, el('span', { class: `kw kw-${s}` }, mark(s), WORD_NAME[s]), ': ' + WORD_HELP[s] + '.')));
 }
 
 export const spellIcon = (id: string, scale = 1) => pic(drawIcon(id), scale);
+export const guardIcon = (id: string, scale = 1) => pic(drawIcon(id), scale);
 export const natureIcon = (id: string, scale = 1) => pic(drawNature(id), scale);
 export const petPic = (p: { species: string; look: PetLook }, scale = 1, label?: string) => alive((b) => drawPet(p.species, p.look, b % 4), scale, label);
 

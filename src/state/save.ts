@@ -21,6 +21,8 @@ export interface Climb {
   stage: 'ready' | 'duel' | 'boon' | 'chest';
   moves: Action[];
   offers: Boon[];
+  /** A wand the last opponent left behind. */
+  drop: { seed: number; rarity: Rarity } | null;
   /** Candle ends found so far, already paid out. Kept for the summary. */
   ends: number;
 }
@@ -40,7 +42,7 @@ export interface Save {
   /** Wands found since the last singular one. */
   dry: number;
   climb: Climb | null;
-  settings: { sound: boolean; music: boolean; calm: boolean; fast: boolean };
+  settings: { sound: boolean; music: boolean; calm: boolean; fast: boolean; quick: boolean };
 }
 
 const KEY = 'castle.save';
@@ -55,7 +57,7 @@ export function fresh(): Save {
   return {
     v: 2, made: false, name: randomName(), look: randomLook(r), nature, wands: [], wand: 0, pets: [], pet: 0,
     known: [...FIRST_SCHOOLS[nature]!], schools: [...FIRST_SCHOOLS[nature]!], level: 1, xp: 0, ends: 0, rooms: {}, residents: [], duels: 0, wins: 0, climbs: 0, best: 0, dry: 0, climb: null,
-    settings: { sound: true, music: true, calm: false, fast: false },
+    settings: { sound: true, music: true, calm: false, fast: false, quick: false },
   };
 }
 
@@ -72,8 +74,9 @@ function climbFrom(x: unknown): Climb | null {
   if ([n('seed', 0), n('start', 1), n('won', 0), n('worn', 1), n('might', 1), n('vigor', 1)].includes(null) || !['ready', 'duel', 'boon', 'chest'].includes(String(o.stage))) return null;
   const moves = list(o.moves).filter((m) => ['cast', 'trick', 'end'].includes(String(m.do))) as unknown as Action[];
   const offers = list(o.offers).filter((b) => (b.id === 'charm' ? spec([b.charm]).length === 1 && int(b.name) !== null : ['rest', 'sharp', 'tough', 'both', 'deep', 'spring'].includes(String(b.id)))) as unknown as Boon[];
+  const d = o.drop as Raw | null | undefined;
   if (o.stage === 'boon' && offers.length === 0) return null;
-  return { seed: n('seed', 0)!, start: n('start', 1)!, won: n('won', 0)!, worn: Math.min(1000, n('worn', 1)!), might: n('might', 1)!, vigor: n('vigor', 1)!, hold: n('hold', 0) ?? 0, flow: n('flow', 0) ?? 0, first: n('first', 0) ?? 0, charms: spec(o.charms), stage: o.stage as Climb['stage'], moves, offers, ends: n('ends', 0) ?? 0 };
+  return { seed: n('seed', 0)!, start: n('start', 1)!, won: n('won', 0)!, worn: Math.min(1000, n('worn', 1)!), might: n('might', 1)!, vigor: n('vigor', 1)!, hold: n('hold', 0) ?? 0, flow: n('flow', 0) ?? 0, first: n('first', 0) ?? 0, charms: spec(o.charms), stage: o.stage as Climb['stage'], moves, offers, drop: d && int(d.seed, 0) !== null && RARITIES.includes(d.rarity as Rarity) ? { seed: d.seed as number, rarity: d.rarity as Rarity } : null, ends: n('ends', 0) ?? 0 };
 }
 
 /** Rebuild a save from anything: old versions, damaged data, or nothing at all. Never throws. */
@@ -102,7 +105,7 @@ export function repair(x: unknown): Save {
     residents: strings(o.residents ?? o.beaten, RIVALS.map((r) => r.id)),
     duels: int(o.duels) ?? 0, wins: int(o.wins) ?? 0, climbs: int(o.climbs) ?? 0, best: int(o.best) ?? 0, dry: int(o.dry) ?? 0,
     climb: made ? climbFrom(o.climb) : null,
-    settings: { sound: flag('sound'), music: flag('music'), calm: flag('calm'), fast: flag('fast') },
+    settings: { sound: flag('sound'), music: flag('music'), calm: flag('calm'), fast: flag('fast'), quick: flag('quick') },
   };
 }
 

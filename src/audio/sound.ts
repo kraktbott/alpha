@@ -87,6 +87,10 @@ export const play = {
   },
   freeze: () => { for (let i = 0; i < 5; i++) tone({ f: 2400 - i * 320, t: i * 0.03, len: 0.24, v: 0.12, type: 'sine', wet: 0.8 }); noise(0.3, 0.3, 6000, 900, 'highpass'); },
   heal: () => { for (const [i, d] of [5, 7, 9].entries()) tone({ f: deg(d), t: i * 0.05, len: 0.3, v: 0.12, type: 'sine', wet: 0.6 }); },
+  magic: (up: boolean) => { tone({ f: up ? 880 : 700, to: up ? 1320 : 440, len: 0.16, v: 0.1, type: 'sine', wet: 0.7 }); },
+  /** A guard going off: a wooden clack and a bright answer. */
+  spring: () => { noise(0.08, 0.5, 900, 300, 'lowpass'); tone({ f: 180, to: 90, len: 0.14, v: 0.4, type: 'square' }); for (const d of [7, 9, 12]) tone({ f: deg(d), t: 0.06, len: 0.5, v: 0.12, wet: 0.8 }); },
+  coins: () => { for (let i = 0; i < 4; i++) tone({ f: 1200 + i * 180, t: i * 0.05, len: 0.09, v: 0.08, type: 'square' }); },
   poof: () => { noise(0.34, 0.34, 1400, 200, 'lowpass'); tone({ f: 620, to: 140, len: 0.3, v: 0.16 }); },
   dark: () => { tone({ f: 73, len: 1.1, v: 0.4, type: 'sawtooth', to: 55 }); tone({ f: 78, len: 1.1, v: 0.24, type: 'sawtooth', to: 58 }); },
   win: () => { [0, 2, 4, 5, 7, 9].forEach((d, i) => tone({ f: deg(d), t: i * 0.09, len: 0.6, v: 0.22, wet: 0.7 })); for (const d of [5, 7, 9]) tone({ f: deg(d), t: 0.62, len: 1.4, v: 0.15, wet: 0.7 }); },
