@@ -1,0 +1,29 @@
+{
+  "name": "castle-game",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "playwright test --trace off"
+  },
+  "dependencies": {
+    "@fontsource/jacquard-12": "^6.0.0",
+    "@fontsource/jersey-10": "^6.0.0",
+    "@fontsource/jersey-15": "^6.0.0",
+    "@fontsource/pixelify-sans": "^6.0.0",
+    "phaser": "^4.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
