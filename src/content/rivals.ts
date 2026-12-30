@@ -49,7 +49,7 @@ export const RIVALS: readonly Rival[] = [
     id: 'ottoline', name: 'Ottoline Wick', title: 'the Candle Witch', about: 'Her hat has been burning for nineteen years. She says it is nearly finished.',
     plan: 'Piles up Burn, then snuffs it all out at once.',
     hello: 'Do stand closer. The light is so much better on you.', win: 'There. Out like a you-know-what.', lose: 'How embarrassing. I have gone out.',
-    teaches: 'whistle', gift: 'pet',
+    teaches: 'snuff', gift: 'pet',
     loadout: {
       nature: NATURES.candle!, spells: book('tallow', 'encore', 'snuff'),
       wand: wand('r-ott', 'Nineteen Years and Counting', 'Trimmed every Sunday. It grows back by Monday.', 108, 10, 'drift', [say('When you cast, the foe gains 1 {burn}.', { on: 'cast', who: 'me' }, [{ do: 'give', status: 'burn', n: 1, to: 'foe' }])]),
@@ -84,7 +84,7 @@ export const RIVALS: readonly Rival[] = [
     id: 'isolde', name: 'Isolde Rime', title: 'the Winter Tutor', about: 'Taught the lake to hold still. It has not forgiven her.',
     plan: 'Freezes you, and takes an extra turn whenever she does.',
     hello: 'Late. Sit down. Do not touch the water.', win: 'Dismissed.', lose: 'Adequate. Do not let it go to your head. I live there now.',
-    teaches: 'shoulder', gift: 'wand',
+    teaches: 'whistle', gift: 'wand',
     loadout: {
       nature: NATURES.frost!, spells: book('shoulder', 'encore', 'moon'),
       wand: wand('r-isolde', 'The Lake\'s Apology', 'Handed over in one piece, with both hands, very slowly.', 108, 10, 'icicle', [
@@ -98,7 +98,7 @@ export const RIVALS: readonly Rival[] = [
 
 /** The book each nature starts with: shows the nature working, and leaves the best order to be discovered. */
 export const FIRST_BOOKS: Record<string, readonly [string, string, string]> = {
-  candle: ['tallow', 'moon', 'grievances'], frost: ['grievances', 'moon', 'hedge'], moss: ['hedge', 'moon', 'grievances'],
+  candle: ['tallow', 'moon', 'grievances'], frost: ['shoulder', 'moon', 'grievances'], moss: ['hedge', 'moon', 'grievances'],
   ink: ['moon', 'tallow', 'grievances'], moth: ['tallow', 'grievances', 'moon'], burrow: ['moon', 'grievances', 'hedge'],
 };
-export const FIRST_SPELLS = ['tallow', 'snuff', 'moon', 'hedge', 'broth', 'grievances'] as const;
+export const FIRST_SPELLS = ['tallow', 'shoulder', 'moon', 'hedge', 'broth', 'grievances'] as const;

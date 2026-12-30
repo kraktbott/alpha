@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RIVALS } from '../src/content/rivals';
+import { FIRST_SPELLS, RIVALS } from '../src/content/rivals';
 import { fresh, load, repair, save, store, wipe } from '../src/state/save';
 
 const box = new Map<string, string>();
@@ -7,7 +7,7 @@ beforeEach(() => {
   box.clear();
   vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v), removeItem: (k: string) => void box.delete(k) });
 });
-const played = () => ({ ...fresh(), made: true, name: 'Odd Hush', wands: [{ seed: 5, rarity: 'strange' as const, duels: 4, wins: 2 }], pets: [{ seed: 9, rarity: 'plain' as const, species: 'soot' }], beaten: ['tam'], spells: ['tallow', 'snuff', 'moon', 'hedge', 'broth', 'grievances', 'gate'] });
+const played = () => ({ ...fresh(), made: true, name: 'Odd Hush', wands: [{ seed: 5, rarity: 'strange' as const, duels: 4, wins: 2 }], pets: [{ seed: 9, rarity: 'plain' as const, species: 'soot' }], beaten: ['tam'], spells: [...FIRST_SPELLS, 'gate'] });
 
 describe('saving', () => {
   it('keeps everything across a reload', () => {

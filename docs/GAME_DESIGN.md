@@ -29,8 +29,8 @@ Tam, Pim, Ottoline, Loam, Vesper, Isolde, in that order. They follow the player'
 | Target | Tool | Last measured (M1) |
 |---|---|---|
 | A duel lasts 15 to 35 s at normal speed | `npm run duels` | 20 to 30 s |
-| First rival nearly always falls; later ones usually need a rebuild | `npm run ladder` | first try 100, 33, 25, 30, 15, 9% |
-| Every rival can be solved with what you own (any nature) | `npm run ladder` | 95 to 100% |
+| First rival nearly always falls; later ones usually need a rebuild | `npm run ladder` | first try 100, 41, 11, 30, 10, 11% |
+| Every rival can be solved with what you own (any nature) | `npm run ladder` | 93 to 100% |
 | Many good builds, each with a counter | `npm run balance` | 97 builds, all countered |
 
 Watch: Encore and Two-Fingered Whistle are in too many strong builds; Dripping Tallow and Briar Manners in too few.

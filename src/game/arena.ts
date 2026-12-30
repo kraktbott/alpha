@@ -118,6 +118,7 @@ export class Arena extends Stage {
   }
   private pose(a: Actor, frame: number, ms: number): void { a.breath.hold = frame; const at = this.clock + ms; this.waits.push({ at, go: () => { if (!a.down && a.breath.hold === frame) a.breath.hold = null; } }); }
   private flash(a: Actor, color: number): void {
+    if (calm()) return;
     a.sprite.setTint(color).setTintMode(Phaser.TintModes.FILL);
     this.waits.push({ at: this.clock + 70, go: () => { a.sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY); if (a.ice) a.sprite.setTint(num(R.ice[4])); } });
   }
@@ -242,7 +243,7 @@ export class Arena extends Stage {
           hud.hp(e.u, e.hp, 0);
           if (this.skipping) break;
           const a = this.actors[e.u]!;
-          hud.shout('Not on my shift!', e.u < 2 ? 0 : 1); play.reveal('plain'); this.burst(a.x, a.y - 20, R.wax[3], 26, 46); this.cameras.main.flash(160, 255, 241, 184);
+          hud.shout('Not on my shift!', e.u < 2 ? 0 : 1); play.reveal('plain'); this.burst(a.x, a.y - 20, R.wax[3], 26, 46); if (!calm()) this.cameras.main.flash(160, 255, 241, 184);
           await this.wait(620);
           break;
         }
@@ -260,7 +261,7 @@ export class Arena extends Stage {
           play.poof();
           if (a.pet) { this.burst(a.x, a.y - 12, R.stone[5], 16, 26); this.tweens.add({ targets: a.sprite, x: a.x + (e.u < 2 ? 110 : -110), duration: 480, ease: 'Quad.in' }); hud.shout(`${loadouts[e.u < 2 ? 0 : 1].pet.name} runs off!`, e.u < 2 ? 0 : 1); await this.wait(380); } else {
             const slow = this.pace; this.pace = Math.min(slow, 0.45);
-            this.cameras.main.flash(120, 255, 248, 220); if (!calm()) this.cameras.main.shake(320, 0.012);
+            if (!calm()) { this.cameras.main.flash(120, 255, 248, 220); this.cameras.main.shake(320, 0.012); }
             this.burst(a.x, a.y - 26, R.gold[5], 40, 62); this.burst(a.x, a.y - 26, R.stone[5], 30, 40);
             this.tweens.add({ targets: a.sprite, angle: e.u < 2 ? -82 : 82, y: a.y - 6, alpha: 0.7, duration: 330, ease: 'Bounce.out' });
             await this.wait(300);

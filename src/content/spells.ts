@@ -6,7 +6,7 @@ const list: Spell[] = [
     effects: [{ do: 'give', status: 'burn', n: 4, to: 'foes' }] },
   { id: 'snuff', name: 'Snuff the Wick', text: 'Hit the foe for 5, plus 3 for each {burn} on them. Uses up the {burn}.', flavor: 'Two fingers, a little spit, no hard feelings.',
     effects: [{ do: 'hit', n: 5, to: 'foe', per: { status: 'burn', on: 'target', n: 3, spend: true } }] },
-  { id: 'grievances', name: 'Five Small Grievances', text: 'Hit the foe for 1, 5 times.', flavor: 'None of them matter. All of them count.',
+  { id: 'grievances', name: 'Five Small Grievances', text: 'Hit the foe 5 times, for 1 each.', flavor: 'None of them matter. All of them count.',
     effects: [{ do: 'hit', n: 1, to: 'foe', times: 5 }] },
   { id: 'shoulder', name: 'Cold Shoulder', text: 'Give the foe 3 {frost}, then hit them for 5.', flavor: 'Best served across a long dinner table.',
     effects: [{ do: 'give', status: 'frost', n: 3, to: 'foe' }, { do: 'hit', n: 5, to: 'foe' }] },
