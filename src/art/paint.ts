@@ -5,22 +5,27 @@ export type Pt = readonly [number, number];
 /** A set of pixels, built from simple shapes. */
 export class Mask {
   readonly on: Uint8Array;
+  /** The area that may contain pixels, so big canvases stay cheap. */
+  x0 = 1e9; y0 = 1e9; x1 = -1; y1 = -1;
   constructor(readonly w: number, readonly h: number) { this.on = new Uint8Array(w * h); }
 
-  private each(test: (x: number, y: number) => boolean, v: 0 | 1 = 1): this {
-    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) if (test(x + 0.5, y + 0.5)) this.on[y * this.w + x] = v;
+  private each(x0: number, y0: number, x1: number, y1: number, test: (x: number, y: number) => boolean): this {
+    const X0 = Math.max(0, Math.floor(x0)), X1 = Math.min(this.w - 1, Math.ceil(x1)), Y0 = Math.max(0, Math.floor(y0)), Y1 = Math.min(this.h - 1, Math.ceil(y1));
+    if (X1 < X0 || Y1 < Y0) return this;
+    this.x0 = Math.min(this.x0, X0); this.x1 = Math.max(this.x1, X1); this.y0 = Math.min(this.y0, Y0); this.y1 = Math.max(this.y1, Y1);
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) if (test(x + 0.5, y + 0.5)) this.on[y * this.w + x] = 1;
     return this;
   }
-  oval(cx: number, cy: number, rx: number, ry: number): this { return this.each((x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1); }
-  rect(x0: number, y0: number, w: number, h: number): this { return this.each((x, y) => x >= x0 && x < x0 + w && y >= y0 && y < y0 + h); }
-  poly(pts: readonly Pt[]): this { return this.each((x, y) => inside(pts, x, y)); }
+  oval(cx: number, cy: number, rx: number, ry: number): this { return this.each(cx - rx, cy - ry, cx + rx, cy + ry, (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1); }
+  rect(x0: number, y0: number, w: number, h: number): this { return this.each(x0, y0, x0 + w, y0 + h, (x, y) => x >= x0 && x < x0 + w && y >= y0 && y < y0 + h); }
+  poly(pts: readonly Pt[]): this { return this.each(...box(pts, 1), (x, y) => inside(pts, x, y)); }
   /** A smooth closed outline through the points. */
   blob(pts: readonly Pt[]): this { return this.poly(smooth(pts, true)); }
   /** A line with thickness that can taper. */
   stroke(pts: readonly Pt[], from: number, to = from, curved = true): this {
     const path = curved && pts.length > 2 ? smooth(pts, false) : pts;
     const n = path.length - 1;
-    return this.each((x, y) => {
+    return this.each(...box(path, Math.max(from, to) + 1), (x, y) => {
       for (let i = 0; i < n; i++) {
         const [ax, ay] = path[i]!, [bx, by] = path[i + 1]!;
         const dx = bx - ax, dy = by - ay;
@@ -45,6 +50,11 @@ export class Mask {
   }
 }
 
+function box(p: readonly Pt[], pad: number): [number, number, number, number] {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of p) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+}
 function inside(p: readonly Pt[], x: number, y: number): boolean {
   let r = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
@@ -113,48 +123,51 @@ export class Paint {
     const m = new Mask(this.w, this.h);
     shape(m);
     const id = Paint.id(hex);
-    for (let i = 0; i < m.on.length; i++) if (m.on[i]) this.px[i] = id;
+    for (let y = m.y0; y <= m.y1; y++) for (let x = m.x0; x <= m.x1; x++) { const i = y * this.w + x; if (m.on[i]) this.px[i] = id; }
     return this;
   }
 
   /** One solid form: shaded from a ramp, lit by the moon, with its own outline. */
   part(ramp: RampName, shape: (m: Mask) => void, o: Shade = {}): this {
-    const { w, h } = this;
     const colors = RAMPS[ramp];
     const { round = 4, base = Math.floor(colors.length / 2), contrast = 1.5, fall = 0, line = 'ink' } = o;
-    const m = new Mask(w, h);
+    const m = new Mask(this.w, this.h);
     shape(m);
-    const on = m.on;
+    if (m.x1 < 0) return this;
+    // Work on just the part of the canvas this form covers, plus a 2-pixel margin.
+    const ox = m.x0 - 2, oy = m.y0 - 2, w = m.x1 - m.x0 + 5, h = m.y1 - m.y0 + 5;
+    const on = new Uint8Array(w * h);
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) on[y * w + x] = m.on[(y + oy) * this.w + x + ox]!;
     const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : on[y * w + x]!);
+    const put = (x: number, y: number, id: number) => { const X = x + ox, Y = y + oy; if (X >= 0 && Y >= 0 && X < this.w && Y < this.h) this.px[Y * this.w + X] = id; };
 
     if (line !== 'none') {
       const id = Paint.id(line === 'ink' ? INK : colors[0]!);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        if (!at(x, y) && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1))) this.px[y * w + x] = id;
-      }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!at(x, y) && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1))) put(x, y, id);
     }
     // Height above the page, from distance to the edge, then blurred so shading bands are clean clusters.
     let hgt = new Float32Array(w * h);
-    const dist = distance(on, w, h);
-    for (let i = 0; i < hgt.length; i++) if (on[i]) { const t = Math.min(1, dist[i]! / Math.max(0.01, round)); hgt[i] = round * Math.sqrt(1 - (1 - t) ** 2); }
-    hgt = blur(blur(hgt, w, h), w, h);
+    if (round) {
+      const dist = distance(on, w, h);
+      for (let i = 0; i < hgt.length; i++) if (on[i]) { const t = Math.min(1, dist[i]! / Math.max(0.01, round)); hgt[i] = round * Math.sqrt(1 - (1 - t) ** 2); }
+      hgt = blur(blur(hgt, w, h), w, h);
+    }
     const lift = new Float32Array(w * h);
     for (const f of o.folds ?? []) {
-      const fm = new Mask(w, h);
+      const fm = new Mask(this.w, this.h);
       f.shape(fm);
-      for (let i = 0; i < lift.length; i++) if (fm.on[i]) lift[i] = lift[i]! + f.by;
+      for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) if (fm.on[(y + oy) * this.w + x + ox]) lift[y * w + x] = lift[y * w + x]! + f.by;
     }
     let y0 = h, y1 = 0;
     for (let i = 0; i < on.length; i++) if (on[i]) { const y = Math.floor(i / w); if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const g = (a: number, b: number) => (a < 0 || b < 0 || a >= w || b >= h ? 0 : hgt[b * w + a]!);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x;
       if (!on[i]) continue;
-      const g = (a: number, b: number) => (a < 0 || b < 0 || a >= w || b >= h ? 0 : hgt[b * w + a]!);
-      const nx = (g(x - 1, y) - g(x + 1, y)) / 2, ny = (g(x, y - 1) - g(x, y + 1)) / 2;
-      const len = Math.sqrt(nx * nx + ny * ny + 1);
-      const lit = round ? (nx * LX + ny * LY) / len : 0;
+      let lit = 0;
+      if (round) { const nx = (g(x - 1, y) - g(x + 1, y)) / 2, ny = (g(x, y - 1) - g(x, y + 1)) / 2; lit = (nx * LX + ny * LY) / Math.sqrt(nx * nx + ny * ny + 1); }
       const v = base + lit * contrast * 1.6 - fall * ((y - y0) / Math.max(1, y1 - y0)) + lift[i]! + 0.5;
-      this.px[i] = Paint.id(colors[Math.max(line === 'none' ? 0 : 1, Math.min(colors.length - 1, Math.floor(v)))]!);
+      put(x, y, Paint.id(colors[Math.max(line === 'none' ? 0 : 1, Math.min(colors.length - 1, Math.floor(v)))]!));
     }
     return this;
   }

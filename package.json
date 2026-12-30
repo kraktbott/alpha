@@ -11,7 +11,8 @@
     "test": "vitest run",
     "e2e": "playwright test --trace off",
     "balance": "tsx tools/balance.ts",
-    "ladder": "tsx tools/ladder.ts"
+    "ladder": "tsx tools/ladder.ts",
+    "icons": "tsx tools/icons.ts"
   },
   "dependencies": {
     "@fontsource/jacquard-12": "^6.0.0",

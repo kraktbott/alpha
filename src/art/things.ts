@@ -2,34 +2,6 @@ import { Paint } from './paint';
 import { INK, RAMPS as R } from './palette';
 import { flame } from './wizards';
 
-/** Pets: 26 x 24, feet on y = 22, facing right. `beat` is 0-3. */
-export const PET = { w: 26, h: 24 } as const;
-
-export const PET_ART: Record<string, (p: Paint, beat: number) => void> = {
-  soot(p, b) {
-    const n = b === 2 ? 1 : 0, t = [0, 1, 2, 1][b]!;
-    // A puddle that is also the cat
-    p.part('night', (m) => m.blob([[2, 22], [5, 20.4], [13, 20], [21, 20.4], [25, 22], [13, 23.4]]), { base: 1, round: 1.4 });
-    p.part('night', (m) => m.stroke([[7, 20], [2.6, 16 + t], [4, 10 + t], [2.6, 6 + t]], 1.8, 1), { base: 2, round: 2 });
-    p.part('night', (m) => m.blob([[7, 21], [6.4, 15], [10, 11 + n], [16, 11 + n], [19.4, 16], [19, 21]]), { base: 2, round: 4, contrast: 1.7 });
-    p.part('night', (m) => m.blob([[10, 6 + n], [11, 12 + n], [16, 14.4 + n], [21.4, 12 + n], [22.4, 6 + n], [16, 4.6 + n]]).poly([[9.6, 8 + n], [10.4, 1 + n], [15, 5 + n]]).poly([[22.6, 8 + n], [22, 1 + n], [17.6, 5 + n]]), { base: 2, round: 4, contrast: 1.7 });
-    for (const x of [13, 19]) p.flat(R.gold[5], (m) => m.rect(x, 7.6 + n, 2, 3)).col(x + 1, 8 + n, 2, INK);
-    p.dot(17, 11 + n, R.rose[4]);
-    p.part('night', (m) => m.oval(23, 17 + t, 0.9, 1.3), { base: 2, round: 1 }); // a drip, travelling the wrong way
-  },
-  parapet(p, b) {
-    const s = [0, 0, 1, 1][b]!;
-    p.part('moss', (m) => m.blob([[2, 22], [5, 19], [14, 18.4], [19, 17], [20, 11 + s], [23, 9 + s], [25, 12 + s], [24.6, 19], [22, 22.4]]), { base: 4, round: 2.6, contrast: 1.4 });
-    p.flat(R.moss[4], (m) => m.stroke([[22, 10 + s], [21, 6 + s]], 0.6).stroke([[24, 10 + s], [24.6, 6 + s]], 0.6));
-    p.dots(INK, [20, 5 + s], [21, 5 + s], [24, 5 + s], [25, 5 + s]).dot(24, 13 + s, INK);
-    // The shell: a tower with a tenant
-    p.part('stone', (m) => m.poly([[3, 20.4], [4.6, 8], [16, 8], [17.6, 20.4]]), { base: 3, round: 5, contrast: 1.8 });
-    p.row(5, 12, 4, R.stone[2]).row(11, 12, 4, R.stone[2]).row(4, 16, 6, R.stone[2]).row(12, 16, 4, R.stone[1]).dots(R.stone[2], [8, 14], [13, 10], [6, 18], [14, 18]);
-    p.part('stone', (m) => m.rect(3, 5, 15, 3.6).rect(3, 2.6, 3, 3).rect(9, 2.6, 3, 3).rect(15, 2.6, 3, 3), { base: 3, round: 2, contrast: 1.6 });
-    p.flat(INK, (m) => m.rect(8, 11, 5, 6)).flat(b % 2 ? R.gold[5] : R.gold[4], (m) => m.rect(9, 12, 3, 4)).col(10, 12, 4, R.gold[2]);
-  },
-};
-
 /** Icons: 20 x 20. */
 export const ICON = 20;
 export const ICON_ART: Record<string, (p: Paint) => void> = {
@@ -77,45 +49,27 @@ export const ICON_ART: Record<string, (p: Paint) => void> = {
     p.part('wood', (m) => m.blob([[1.4, 11], [18.6, 11], [16.4, 16.6], [12, 18.6], [8, 18.6], [3.6, 16.6]]), { base: 3, round: 3.4, contrast: 1.8 });
     p.flat(R.moss[4], (m) => m.oval(10, 11.6, 7.4, 1.4)).dots(R.moss[5], [6, 11], [13, 12]).row(8, 11, 4, R.stone[5]);
   },
-  // ---- artifacts
-  inkwell(p) {
-    p.part('stone', (m) => m.stroke([[12, 8], [15, 4], [18, 1]], 1, 2), { base: 4, round: 1.6 });
-    p.part('night', (m) => m.poly([[5, 8], [13, 8], [16.4, 13], [15.4, 18], [3, 18], [2, 13]]), { base: 4, round: 4, contrast: 2 });
-    p.part('gold', (m) => m.rect(5, 6, 8, 2.6), { base: 4, round: 1.4 });
-    p.flat(INK, (m) => m.oval(9, 13.4, 3.4, 2.6)).flat(R.rose[4], (m) => m.oval(9, 13.4, 1.7, 1.9)).dot(9, 13, INK);
-    p.flat(R.rose[2], (m) => m.stroke([[15, 13], [17, 16], [17, 19]], 0.8));
+  whistle(p) {
+    p.part('wax', (m) => m.stroke([[3, 9], [12, 9]], 2.4, 2.4, false).oval(12, 12, 5, 5), { base: 3, round: 3, contrast: 1.8 });
+    p.flat(INK, (m) => m.rect(8, 6, 3, 3).oval(12, 12.4, 1.8, 1.8));
+    p.part('rose', (m) => m.stroke([[16, 14], [18, 17], [15, 19]], 0.9), { base: 3, round: 1 });
+    for (const [x, y] of [[5, 2], [13, 2]] as const) p.flat(R.gold[5], (m) => m.oval(x, y + 2, 1.5, 1.2).stroke([[x + 1, y + 2], [x + 1, y - 2], [x + 3, y - 1]], 0.5));
   },
-  kettle(p) {
-    p.part('gold', (m) => m.stroke([[5, 7], [10, 1.6], [15, 7]], 1), { base: 3, round: 1.2 });
-    p.part('gold', (m) => m.stroke([[14, 13], [17, 10], [18.6, 6]], 1.7, 1.1), { base: 3, round: 1.6 });
-    p.part('gold', (m) => m.blob([[2.6, 13], [4.6, 7.4], [10, 6], [15.4, 7.4], [17, 13], [14, 18.4], [6, 18.4]]), { base: 3, round: 5, contrast: 1.8 });
-    p.dots(INK, [6, 11], [7, 12], [13, 11], [12, 12], [7, 13], [12, 13]).row(8, 15, 4, INK).dots(INK, [7, 16], [12, 16]);
-    p.dots(R.stone[5], [18, 4], [19, 3], [17, 2], [18, 1]);
+  gate(p) {
+    p.part('stone', (m) => m.poly([[1, 19], [1, 6], [5, 2], [15, 2], [19, 6], [19, 19]]).cut((c) => c.poly([[4, 20], [4, 9], [7, 6], [13, 6], [16, 9], [16, 20]])), { base: 3, round: 2, contrast: 1.7 });
+    p.flat(INK, (m) => m.poly([[4, 19], [4, 9], [7, 6], [13, 6], [16, 9], [16, 19]]));
+    p.flat(R.wood[4], (m) => { for (const x of [5, 9, 13]) m.rect(x, 7, 2, 9).poly([[x, 16], [x + 2, 16], [x + 1, 19]]); }).flat(R.wood[2], (m) => m.rect(4, 9, 12, 1).rect(4, 13, 12, 1));
   },
-  hourglass(p) {
-    p.part('ice', (m) => m.poly([[5, 4], [15, 4], [14, 8], [11, 10], [14, 12.6], [15, 16], [5, 16], [6, 12.6], [9, 10], [6, 8]]), { base: 3, round: 2, contrast: 1.4 });
-    p.flat(R.gold[5], (m) => m.poly([[7, 6.4], [13, 6.4], [10.4, 9.4], [9.6, 9.4]]).poly([[10, 12], [14, 16], [6, 16]])).col(10, 9, 5, R.gold[5]);
-    p.part('wood', (m) => m.rect(3, 1.6, 14, 3).rect(3, 16, 14, 3), { base: 3, round: 1.6, contrast: 1.6 });
-    p.dots(R.gold[5], [1, 8], [0, 10], [1, 12], [18, 8], [19, 10], [18, 12]);
+  stare(p) {
+    p.part('gold', (m) => m.rect(2, 1, 16, 18), { base: 3, round: 2.4, contrast: 1.8 });
+    p.flat(R.night[1], (m) => m.rect(5, 4, 10, 12)).part('skin', (m) => m.oval(10, 10, 4, 5), { base: 3, round: 3, line: 'none' });
+    p.flat(R.wax[4], (m) => m.oval(8, 9, 1.7, 1.7).oval(12.4, 9, 1.7, 1.7)).dots(INK, [8, 9], [12, 9]).row(8, 13, 4, R.skin[1]);
+    p.flat(R.wood[1], (m) => m.oval(10, 5.4, 4, 1.6)).dots(R.rose[4], [3, 2], [16, 2], [3, 17], [16, 17]);
   },
-  globe(p) {
-    p.part('ice', (m) => m.oval(10, 8.4, 7.4, 7.2), { base: 2, round: 6, contrast: 1.8 });
-    p.flat(R.stone[5], (m) => m.oval(10, 15, 6, 2.6).cut((c) => c.rect(0, 16, 20, 4)));
-    p.part('wood', (m) => m.poly([[7, 13.6], [7, 9.4], [10, 6.4], [13, 9.4], [13, 13.6]]), { base: 2, round: 2, line: 'soft' });
-    p.dots(R.gold[5], [9, 11], [10, 11], [9, 12], [10, 12]).dots(R.ice[5], [5, 6], [8, 4], [14, 6], [15, 10], [5, 10], [12, 3], [6, 3], [5, 4]);
-    p.part('wood', (m) => m.poly([[4, 15.4], [16, 15.4], [17.6, 18.8], [2.4, 18.8]]), { base: 3, round: 2, contrast: 1.6 });
-  },
-  bell(p) {
-    p.part('wood', (m) => m.oval(10, 3, 2.4, 2).cut((c) => c.oval(10, 3, 0.8, 0.8)), { base: 3, round: 1.4 });
-    p.part('stone', (m) => m.blob([[3, 15], [5, 12], [5.6, 7], [10, 3.6], [14.4, 7], [15, 12], [17, 15]]), { base: 3, round: 5, contrast: 2 });
-    p.part('stone', (m) => m.rect(2, 14, 16, 2), { base: 4, round: 1 });
-    p.part('gold', (m) => m.oval(10, 17.4, 2, 1.7), { base: 4, round: 1.6 });
-    p.flat(R.stone[1], (m) => m.stroke([[12, 6], [11, 9], [13, 11]], 0.45)).row(8, 9, 1, INK).row(7, 10, 3, INK).col(8, 8, 5, INK);
-  },
-  brooch(p) {
-    p.part('wood', (m) => { m.oval(9, 11, 7, 5.6); for (let i = 0; i < 9; i++) { const a = Math.PI + (i / 8) * Math.PI * 0.95; m.poly([[9 + Math.cos(a - 0.2) * 5, 11 + Math.sin(a - 0.2) * 4.6], [9 + Math.cos(a) * 9.4, 11 + Math.sin(a) * 9], [9 + Math.cos(a + 0.2) * 5, 11 + Math.sin(a + 0.2) * 4.6]]); } }, { base: 2, round: 4, contrast: 1.8 });
-    p.part('skin', (m) => m.blob([[11, 9], [15, 9.6], [19, 13.4], [15, 16], [9, 16]]), { base: 3, round: 2.4 });
-    p.dots(INK, [18, 13], [14, 12], [15, 12], [13, 11]).part('gold', (m) => m.rect(3, 16.6, 13, 1.8), { base: 4, round: 1 });
+  briar(p) {
+    p.part('moss', (m) => m.stroke([[2, 18], [6, 12], [12, 12], [17, 5]], 1.5, 1.1).poly([[5, 13], [3, 8], [8, 11]]).poly([[11, 12], [13, 17], [14, 11]]).poly([[14, 9], [12, 5], [16, 7]]), { base: 3, round: 1.5, contrast: 1.6 });
+    p.part('rose', (m) => m.oval(16, 4.6, 3.4, 3.4), { base: 3, round: 3, contrast: 1.8 }).dots(R.rose[1], [16, 4], [17, 5], [15, 5]);
+    p.part('rose', (m) => m.oval(6, 16.6, 2.2, 2), { base: 4, round: 2 });
   },
 };
 
@@ -126,7 +80,7 @@ const S: Record<string, [Record<string, string>, string[]]> = {
   hex: [{ a: R.rose[2], b: R.rose[5], c: INK, d: R.rose[4] }, ['.........', '..aaaaa..', '.abbbbba.', 'abbdddbba', 'abbdcdbba', 'abbdddbba', '.abbbbba.', '..aaaaa..', '.a..a..a.']],
   ward: [{ a: R.night[4], b: R.night[6], c: R.night[7] }, ['aaaaaaaaa', 'accccbbba', 'acccbbbba', 'accbbbbba', 'acbbbbbba', '.abbbbba.', '.abbbbba.', '..abbba..', '...aaa...']],
   power: [{ a: R.gold[3], b: R.gold[5], c: R.gold[6] }, ['....a....', '....b....', '...aba...', 'aabbcbbaa', '.abcccba.', '..abcba..', '..abbba..', '.abb.bba.', '.aa...aa.']],
-  thorns: [{ a: R.moss[2], b: R.moss[4], c: R.moss[5] }, ['c...c...c', 'bc..b..cb', '.bb.b.bb.', '..bbbbb..', 'cbbbabbbc', '..bbbbb..', '.bb.b.bb.', 'bc..b..cb', 'c...c...c']],
+  thorns: [{ a: R.moss[2], b: R.moss[4], c: R.moss[5] }, ['....c....', '....c....', '...cb....', '.c.cba.c.', '.c.cba.c.', '.cbcbacb.', 'ccbcbacba', 'cbbbbabba', 'aaaaaaaaa']],
 };
 export const MARK = 9;
 export function drawMark(id: string): Paint {
@@ -134,4 +88,3 @@ export function drawMark(id: string): Paint {
   return p.text(0, 0, s[0], s[1]);
 }
 export function drawIcon(id: string): Paint { const p = new Paint(ICON, ICON); ICON_ART[id]!(p); return p; }
-export function drawPet(id: string, beat: number): Paint { const p = new Paint(PET.w, PET.h); PET_ART[id]!(p, beat); return p; }
